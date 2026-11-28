@@ -103,7 +103,8 @@ class _MainPageState extends State<MainPage> {
                     onPressed:
                         !filedata.loading &&
                                 filedata.annFileSet &&
-                                filedata.domtbloutFiles.isNotEmpty
+                                filedata.domtbloutFiles.isNotEmpty &&
+                                filedata.domtbloutFilesValid
                             ? () async {
                               // Disable the button until this load finishes,
                               // however it finishes (success, error, or exception)

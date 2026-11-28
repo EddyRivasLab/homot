@@ -55,6 +55,46 @@ class _GraphPageState extends State<GraphPage> {
     }
   }
 
+  // Recompute the whole graph's and the selected subtree's hit lists after a
+  // node has been removed or restored, so neither the whole-graph nor the
+  // "Selected Subtree" pages keep showing the hits from before the change.
+  // Unlike _selectSubtree, this keeps what the user had selected (see
+  // SearchData.refreshHits).
+  void _refreshSubtreeHits(GraphData graphdata) {
+    final SearchData searchdata = context.read<SearchData>();
+    try {
+      final HitResults rootResults = findHitsBelowNode(
+        root: graphdata.graphRoot,
+        graph: graphdata.graph,
+        hitStructures: searchdata.hitStructures,
+      );
+      // Searching the graph is costly, so reuse the result when the whole
+      // graph is shown
+      final HitResults currentResults =
+          graphdata.currentRoot == graphdata.graphRoot
+              ? rootResults
+              : findHitsBelowNode(
+                root: graphdata.currentRoot,
+                graph: graphdata.graph,
+                hitStructures: searchdata.hitStructures,
+              );
+      searchdata.refreshHits(
+        rootResults: rootResults,
+        currentResults: currentResults,
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(
+            "Unable to update the hits below this node: $e",
+            style: TextStyle(color: Theme.of(context).colorScheme.onError),
+          ),
+        ),
+      );
+    }
+  }
+
   void _removeAllOverlays() {
     _removeNodeOverlay();
     _removeRemovedNodesOverlay();
@@ -126,14 +166,19 @@ class _GraphPageState extends State<GraphPage> {
                           }
                         }),
                       ),
+                      // Don't let the user remove the root of the whole graph,
+                      // or the node at the center of the display: removing that
+                      // would leave the graph drawing a detached subtree.
                       onPressed:
-                          (theNode.taxid != theNode.parent)
+                          (theNode.taxid != theNode.parent &&
+                                  theNode.taxid != graphdata.currentRoot)
                               ? () {
-                                // Don't let user delete the root node
                                 graphdata.deleteNode(theNode.taxid);
+                                _refreshSubtreeHits(graphdata);
                                 Overlay.of(context).setState(() {
                                   _removeAllOverlays();
                                 });
+                                graphdata.tellListeners();
                               }
                               : null,
                       child: Text(
@@ -256,6 +301,13 @@ class _GraphPageState extends State<GraphPage> {
                       child: Text("Restore"),
                       onPressed: () {
                         graphdata.restoreNode(graphdata.deletedNodes[index]);
+                        _refreshSubtreeHits(graphdata);
+                        // Nothing left to restore, so don't leave an empty
+                        // list on screen
+                        if (graphdata.deletedNodes.isEmpty) {
+                          _removeRemovedNodesOverlay();
+                        }
+                        graphdata.tellListeners();
                       },
                     ),
                   ],
@@ -447,11 +499,18 @@ class _GraphPageState extends State<GraphPage> {
                                                 ).colorScheme.onPrimary,
                                             icon: const Icon(Icons.arrow_back),
                                             onPressed: () {
+                                              final oldRoot =
+                                                  graphdata.currentRoot;
                                               graphdata.decrementIndex();
-                                              _selectSubtree(
-                                                graphdata,
-                                                searchdata,
-                                              );
+                                              // Already at the start of the history:
+                                              // keep the user's selection
+                                              if (graphdata.currentRoot !=
+                                                  oldRoot) {
+                                                _selectSubtree(
+                                                  graphdata,
+                                                  searchdata,
+                                                );
+                                              }
                                             },
                                           ),
                                         ),
@@ -483,11 +542,18 @@ class _GraphPageState extends State<GraphPage> {
                                               Icons.arrow_forward,
                                             ),
                                             onPressed: () {
+                                              final oldRoot =
+                                                  graphdata.currentRoot;
                                               graphdata.incrementIndex();
-                                              _selectSubtree(
-                                                graphdata,
-                                                searchdata,
-                                              );
+                                              // Already at the end of the history:
+                                              // keep the user's selection
+                                              if (graphdata.currentRoot !=
+                                                  oldRoot) {
+                                                _selectSubtree(
+                                                  graphdata,
+                                                  searchdata,
+                                                );
+                                              }
                                             },
                                           ),
                                         ),
@@ -529,18 +595,25 @@ class _GraphPageState extends State<GraphPage> {
                                                   ),
                                             ),
                                             onPressed: () {
-                                              if (graphdata.history(index) >=
-                                                  0) {
-                                                graphdata.setRoot(
-                                                  graphdata.history(index),
-                                                );
+                                              final newRoot = graphdata.history(
+                                                index,
+                                              );
+                                              if (newRoot >= 0) {
+                                                final oldRoot =
+                                                    graphdata.currentRoot;
+                                                graphdata.setRoot(newRoot);
                                                 graphdata.setHistoryIndex(
                                                   index,
                                                 );
-                                                _selectSubtree(
-                                                  graphdata,
-                                                  searchdata,
-                                                );
+                                                // Clicking the current entry (or one
+                                                // for the same node) keeps the
+                                                // user's selection
+                                                if (newRoot != oldRoot) {
+                                                  _selectSubtree(
+                                                    graphdata,
+                                                    searchdata,
+                                                  );
+                                                }
                                               }
                                             },
                                             child: Center(
@@ -579,7 +652,9 @@ class _GraphPageState extends State<GraphPage> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Text(
-                                      "Graph Levels Shown: ${min(graphdata.maxLevels, (maxDepthBelowRoot(graphdata.graph[graphdata.currentRoot]!, graphdata.graph) - (graphdata.graph[graphdata.currentRoot]!.ranknum) + 1))}",
+                                      // Must match drawnLevels in GraphPainter.paint: the number of
+                                      // rings drawn outside the root circle.
+                                      "Levels Shown: ${max(0, min(graphdata.maxLevels, maxDepthBelowRoot(graphdata.graph[graphdata.currentRoot]!, graphdata.graph) - graphdata.graph[graphdata.currentRoot]!.ranknum))} (${graphdata.maxLevels} Requested)",
                                       style: Theme.of(
                                         context,
                                       ).textTheme.bodyMedium!.copyWith(

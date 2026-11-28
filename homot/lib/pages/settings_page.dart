@@ -35,6 +35,14 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     final myProvider = Provider.of<HSettings>(context, listen: false);
+    // Fill the e-value fields once here rather than in build(): setting a
+    // controller's text on every rebuild discards whatever the user is typing.
+    // Only these fields change the values, and their handlers reset the text
+    // themselves when the input is rejected.
+    eValMinTextController.text = myProvider.evalMin.toString();
+    eValMaxTextController.text = myProvider.evalMax.toString();
+    domEValMinTextController.text = myProvider.domEvalMin.toString();
+    domEValMaxTextController.text = myProvider.domEvalMax.toString();
     evalMinNode.addListener(() {
       if (!evalMinNode.hasFocus) {
         // try to update the value when we lose focus
@@ -44,7 +52,7 @@ class _SettingsPageState extends State<SettingsPage> {
             parsed != myProvider.evalMin &&
             myProvider.useSeqEvals) {
           myProvider.evalMin = parsed.toDouble();
-          _showReloadWarning();
+          _warnAfterEvalChange(myProvider.evalMin, myProvider.evalMax);
         } else {
           // If the value is invalid, reset the text field to the current valid value
           eValMinTextController.text = myProvider.evalMin.toString();
@@ -60,7 +68,7 @@ class _SettingsPageState extends State<SettingsPage> {
             parsed != myProvider.evalMax &&
             myProvider.useSeqEvals) {
           myProvider.evalMax = parsed.toDouble();
-          _showReloadWarning();
+          _warnAfterEvalChange(myProvider.evalMin, myProvider.evalMax);
         } else {
           // If the value is invalid, reset the text field to the current valid value
           eValMaxTextController.text = myProvider.evalMax.toString();
@@ -77,7 +85,7 @@ class _SettingsPageState extends State<SettingsPage> {
             parsed != myProvider.domEvalMin &&
             myProvider.useDomEvals) {
           myProvider.domEvalMin = parsed.toDouble();
-          _showReloadWarning();
+          _warnAfterEvalChange(myProvider.domEvalMin, myProvider.domEvalMax);
         } else {
           // If the value is invalid, reset the text field to the current valid value
           domEValMinTextController.text = myProvider.domEvalMin.toString();
@@ -94,7 +102,7 @@ class _SettingsPageState extends State<SettingsPage> {
             parsed != myProvider.domEvalMax &&
             myProvider.useDomEvals) {
           myProvider.domEvalMax = parsed.toDouble();
-          _showReloadWarning();
+          _warnAfterEvalChange(myProvider.domEvalMin, myProvider.domEvalMax);
         } else {
           // If the value is invalid, reset the text field to the current valid value
           domEValMaxTextController.text = myProvider.domEvalMax.toString();
@@ -119,6 +127,17 @@ class _SettingsPageState extends State<SettingsPage> {
 
   // Kept in the state (not created in build) so it survives rebuilds and is disposed
   final ScrollController mainScrollController = ScrollController();
+
+  // After an e-value bound changes, warn that min > max hides every hit, or
+  // else that the data must be reloaded (the same choice the fields'
+  // onFieldSubmitted handlers make).
+  void _warnAfterEvalChange(double min, double max) {
+    if (min > max) {
+      _showEvalWarning();
+    } else {
+      _showReloadWarning();
+    }
+  }
 
   void _showReloadWarning() {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -535,10 +554,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     constraints: BoxConstraints(minWidth: 200),
                                     child: TextFormField(
                                       enabled: hsettings.useSeqEvals,
-                                      controller:
-                                          eValMinTextController
-                                            ..text =
-                                                hsettings.evalMin.toString(),
+                                      controller: eValMinTextController,
                                       focusNode: evalMinNode,
                                       autovalidateMode:
                                           AutovalidateMode.onUserInteraction,
@@ -614,10 +630,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     constraints: BoxConstraints(minWidth: 200),
                                     child: TextFormField(
                                       enabled: hsettings.useSeqEvals,
-                                      controller:
-                                          eValMaxTextController
-                                            ..text =
-                                                hsettings.evalMax.toString(),
+                                      controller: eValMaxTextController,
                                       focusNode: evalMaxNode,
                                       autovalidateMode:
                                           AutovalidateMode.onUserInteraction,
@@ -727,10 +740,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     constraints: BoxConstraints(minWidth: 200),
                                     child: TextFormField(
                                       enabled: hsettings.useDomEvals,
-                                      controller:
-                                          domEValMinTextController
-                                            ..text =
-                                                hsettings.domEvalMin.toString(),
+                                      controller: domEValMinTextController,
                                       focusNode: domEvalMinNode,
                                       autovalidateMode:
                                           AutovalidateMode.onUserInteraction,
@@ -807,10 +817,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     constraints: BoxConstraints(minWidth: 200),
                                     child: TextFormField(
                                       enabled: hsettings.useDomEvals,
-                                      controller:
-                                          domEValMaxTextController
-                                            ..text =
-                                                hsettings.domEvalMax.toString(),
+                                      controller: domEValMaxTextController,
                                       focusNode: domEvalMaxNode,
                                       autovalidateMode:
                                           AutovalidateMode.onUserInteraction,

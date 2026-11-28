@@ -897,6 +897,7 @@ dependencies = [
  "rayon",
  "rmp-serde",
  "serde",
+ "tempfile",
 ]
 
 [[package]]

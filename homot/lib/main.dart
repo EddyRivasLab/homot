@@ -1031,6 +1031,10 @@ class GraphData with ChangeNotifier {
     }
   }
 
+  void tellListeners() {
+    notifyListeners();
+  }
+
   void deleteNode(PlatformInt64 nodeId) {
     if (!_graph.containsKey(nodeId) || _deletedNodes.contains(nodeId)) {
       // node either doesn't exist or was already deleted
@@ -1069,7 +1073,49 @@ class GraphData with ChangeNotifier {
         // we made it to the root of the graph, need to handle the root node
         parentNode.hitsBelow -= removedHits;
       }*/
-    notifyListeners();
+    _pruneHistory(nodeId);
+  }
+
+  // True if node is removedId or one of its descendants.  Follows the parent
+  // links, which deleteNode leaves in place, up to the root of the graph.
+  bool _isAtOrBelow(PlatformInt64 node, PlatformInt64 removedId) {
+    PlatformInt64 id = node;
+    while (true) {
+      if (id == removedId) return true;
+      final Node? n = _graph[id];
+      if (n == null || n.parent == n.taxid) return false;
+      id = n.parent;
+    }
+  }
+
+  // Removes the history entries for a removed node and everything below it, so
+  // the history list (and back/forward) can't put a detached subtree at the
+  // center of the display.  Entries left next to an identical one by the
+  // pruning are merged, and _historyIndex is moved so it still points at the
+  // entry it pointed at before (or the nearest earlier one, if that entry was
+  // pruned).
+  void _pruneHistory(PlatformInt64 removedId) {
+    final List<PlatformInt64> newHistory = [];
+    final List<String> newNames = [];
+    int newIndex = -1;
+    for (int i = 0; i < _history.length; i++) {
+      final PlatformInt64 id = _history[i];
+      final bool keep =
+          !_isAtOrBelow(id, removedId) &&
+          (newHistory.isEmpty || newHistory.last != id);
+      if (keep) {
+        newHistory.add(id);
+        newNames.add(_historyNames[i]);
+      }
+      if (i == _historyIndex) newIndex = newHistory.length - 1;
+    }
+    if (newHistory.length == _history.length) return; // nothing pruned
+    _history = newHistory;
+    _historyNames = newNames;
+    _historyIndex = newIndex;
+    if (_sController.isAttached && _historyIndex >= 0) {
+      _sController.jumpTo(index: _historyIndex, alignment: 0.5);
+    }
   }
 
   PlatformInt64 restoreNode(PlatformInt64 nodeId) {
@@ -1107,7 +1153,6 @@ class GraphData with ChangeNotifier {
       } else {
         //print("Exiting early because ${parentNode.children} didn't contain ${childId} at node ${parentNode.taxid}");
         _deletedNodes.remove(nodeId);
-        notifyListeners();
         return parentNode
             .taxid; // return the nodId of the first parent that was deleted
       }
@@ -1115,7 +1160,6 @@ class GraphData with ChangeNotifier {
     //print(_deletedNodes);
     _deletedNodes.remove(nodeId); // Record that we've restored this node
     //print(_deletedNodes);
-    notifyListeners();
     return -1; // -1 is an unusual success value, but we never use negative taxids
   }
 
@@ -1233,6 +1277,36 @@ class FileData with ChangeNotifier {
     notifyListeners();
   }
 
+  void clearAnnotationsFile() {
+    _annotationsFile = "";
+    _annFileSet = false;
+    notifyListeners();
+  }
+
+  // Indices of search result file entries whose text is currently not a valid
+  // file.  Load Data stays disabled while any are invalid, so an edit that
+  // hasn't become a valid path doesn't silently load the entry's old file.
+  final Set<int> _invalidDomtbloutFiles = {};
+  bool get domtbloutFilesValid => _invalidDomtbloutFiles.isEmpty;
+  void setDomtbloutFileValid(int which, bool valid) {
+    final changed =
+        valid
+            ? _invalidDomtbloutFiles.remove(which)
+            : _invalidDomtbloutFiles.add(which);
+    if (changed) notifyListeners();
+  }
+
+  // Drops an entry's invalid mark when its text field goes away (the page is
+  // left, or the list scrolls it out of view).  A rebuilt field shows the
+  // entry's stored file, which is valid, so a leftover mark would keep Load
+  // Data disabled with nothing on screen to explain why.  This is called from
+  // dispose(), when listeners can't be notified, so they're notified after the
+  // frame.
+  void forgetDomtbloutFileValidity(int which) {
+    if (!_invalidDomtbloutFiles.remove(which)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => notifyListeners());
+  }
+
   void addDomtbloutFile(String domtblout) {
     _domtbloutFiles.add(domtblout);
     _domtbloutFilesSet = true;
@@ -1243,6 +1317,7 @@ class FileData with ChangeNotifier {
   void clearDomtbloutFiles() {
     _domtbloutFiles = [];
     _domtbloutFilesSet = false;
+    _invalidDomtbloutFiles.clear();
     notifyListeners();
   }
 
@@ -2009,6 +2084,72 @@ class SearchData with ChangeNotifier {
       _domainColors[domain] = color;
       i++;
     }
+    notifyListeners();
+  }
+
+  // Finds the category in newCategories with the same domain structure as
+  // oldCategories[index], or returns -1 if index is out of range or that
+  // structure is no longer present.
+  static int _remapStructure(
+    List<SigCategory> oldCategories,
+    int index,
+    List<SigCategory> newCategories,
+  ) {
+    if (index < 0 || index >= oldCategories.length) return -1;
+    final signature = oldCategories[index].signature;
+    return newCategories.indexWhere((c) => c.signature == signature);
+  }
+
+  // Replaces both the whole graph's hit lists (rootHits) and the selected
+  // subtree's hit lists after the graph has changed (a node was removed or
+  // restored), with the subtree root unchanged.  Unlike setting currentHits,
+  // this keeps the user's selection: a selected domain structure is looked up
+  // again by signature, because the categories' order (and so
+  // selectedStructure, an index into them) can change.  If that structure no
+  // longer has any hits, a subtree structure selection falls back to the whole
+  // subtree, and a whole-graph structure selection is cleared.  A selected hit
+  // that was removed is deselected.  Listeners are
+  // notified once, after everything is consistent.
+  void refreshHits({
+    required HitResults rootResults,
+    required HitResults currentResults,
+  }) {
+    if (_selectedBy == SelectedBy.subtreeStructure) {
+      final int newIndex = _remapStructure(
+        _currentHits,
+        _selectedStructure,
+        currentResults.categories,
+      );
+      if (newIndex >= 0) {
+        _selectedStructure = newIndex;
+      } else {
+        _selectedStructure = -1;
+        _selectedBy = SelectedBy.subtree;
+      }
+    } else if (_selectedBy == SelectedBy.structure) {
+      final int newIndex = _remapStructure(
+        _rootHits,
+        _selectedStructure,
+        rootResults.categories,
+      );
+      if (newIndex >= 0) {
+        _selectedStructure = newIndex;
+      } else {
+        _selectedStructure = -1;
+        _selectedBy = SelectedBy.none;
+      }
+    }
+    // rootResults.hits lists every hit still in the graph, so a selected hit
+    // missing from it was below the removed node: clear the selection rather
+    // than keep showing a sequence that's no longer in any list.
+    if (_selectedHit >= 0 &&
+        !rootResults.hits.contains(BigInt.from(_selectedHit))) {
+      _selectedHit = -1;
+    }
+    _rootHits = rootResults.categories;
+    _currentHits = currentResults.categories;
+    _currentHitsByEvalue = currentResults.hits;
+    _currentLoaded = true;
     notifyListeners();
   }
 

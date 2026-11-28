@@ -79,8 +79,14 @@ class _SubtreeStructurePageState extends State<SubtreeStructurePage> {
                 child: ListView.builder(
                   controller: _subtreeStructureScrollController,
                   itemCount: theHits.length,
+                  // Keyed by domain structure so card state follows its
+                  // category when the categories are reordered (see
+                  // AllStructurePage).
+                  findChildIndexCallback:
+                      (Key key) => categoryIndexForKey(theHits, key),
                   itemBuilder: (BuildContext context, int index) {
                     return Card(
+                      key: ValueKey<int>(theHits[index].signature),
                       margin: EdgeInsets.only(bottom: 8),
                       color: Theme.of(context).colorScheme.surface,
                       child: Stack(

@@ -53,11 +53,18 @@ String? resolveTypedPath(String value, bool Function(String) exists) {
   return null;
 }
 
-String? resolveTypedDir(String value) =>
-    resolveTypedPath(value, (s) => Directory(s).existsSync());
-
 String? resolveTypedFile(String value) =>
     resolveTypedPath(value, (s) => File(s).existsSync());
+
+// True if dir is an annotations database: a fjall database folder, which fjall
+// marks with a file named "version".
+bool isAnnotationsDatabase(String dir) =>
+    File(p.join(dir, "version")).existsSync();
+
+// Resolves a typed annotations database path.  Only database folders count, so the folders typed
+// on the way to the real path (/Users, /Users/me, ...) are never selected.
+String? resolveTypedDatabase(String value) =>
+    resolveTypedPath(value, isAnnotationsDatabase);
 
 // Like resolveTypedFile, but for a file to be written: it only needs its
 // directory to exist.  A bare name ("out.csv") counts as typed only if that
@@ -99,6 +106,10 @@ class HmmotSystemFontSelector extends StatefulWidget {
       _HmmotSystemFontSelectorState();
 }
 
+// Loading every system font is slow, so do it once per app run and share the
+// result between every font selector (and every visit to the settings page).
+Future<List<String>>? _allFontsFuture;
+
 class _HmmotSystemFontSelectorState extends State<HmmotSystemFontSelector> {
   String? dropdownValue;
   List<String> fontNames = [];
@@ -107,27 +118,34 @@ class _HmmotSystemFontSelectorState extends State<HmmotSystemFontSelector> {
   @override
   void initState() {
     super.initState();
+    // No setState needed here: the first build happens right after initState
+    init = widget.initial;
+    if (widget.initial != null) {
+      SystemFonts().loadFont(widget.initial!);
+    }
     if (widget.isFontPreviewEnabled) {
       _loadAllFonts();
     } else {
-      setState(() {
-        fontNames = SystemFonts().getFontList();
-      });
-    }
-    if (widget.initial != null) {
-      SystemFonts().loadFont(widget.initial!);
-      setState(() {
-        init = widget.initial;
-      });
+      fontNames = SystemFonts().getFontList();
     }
   }
 
   Future<void> _loadAllFonts() async {
-    fontNames = await SystemFonts().loadAllFonts();
-    setState(() {
-      init = widget.initial;
-      widget.onFontSelected?.call(widget.initial ?? '');
-    });
+    List<String> names;
+    try {
+      _allFontsFuture ??= SystemFonts().loadAllFonts();
+      names = await _allFontsFuture!;
+    } catch (_) {
+      // Don't cache the failure; try again next time, and meanwhile list the
+      // fonts without previews
+      _allFontsFuture = null;
+      names = SystemFonts().getFontList();
+    }
+    // The user may have left the page while the fonts were loading
+    if (!mounted) return;
+    // onFontSelected isn't called here: the current font is already selected
+    // via initial, and calling it would re-save the font and rebuild the app.
+    setState(() => fontNames = names);
   }
 
   @override
@@ -389,6 +407,8 @@ class AnnDbSelect extends StatefulWidget {
 
 class _AnnDbSelectState extends State<AnnDbSelect> {
   final myController = TextEditingController();
+  // Lets the folder picker show the field's error for a non-database folder
+  final _fieldKey = GlobalKey<FormFieldState<String>>();
   @override
   void dispose() {
     myController.dispose();
@@ -415,6 +435,7 @@ class _AnnDbSelectState extends State<AnnDbSelect> {
             children: [
               Expanded(
                 child: TextFormField(
+                  key: _fieldKey,
                   controller: myController,
                   style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: Theme.of(context).colorScheme.onSurface,
@@ -422,15 +443,20 @@ class _AnnDbSelectState extends State<AnnDbSelect> {
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   // Update on every edit, not just on Enter, so a typed path is
                   // used even if the user clicks Load Data without submitting.
+                  // An invalid path clears the selection, which disables Load
+                  // Data, rather than leaving an earlier path selected.
                   onChanged: (String value) {
-                    final v = resolveTypedDir(value);
-                    if (v != null && v != filedata.annotationsFile) {
+                    final v = resolveTypedDatabase(value);
+                    if (v == null) {
+                      if (filedata.annFileSet) filedata.clearAnnotationsFile();
+                    } else if (v != filedata.annotationsFile) {
                       filedata.setAnnotationsFile(v);
                     }
                   },
                   validator: (String? value) {
-                    return (value == null || resolveTypedDir(value) == null)
-                        ? "Must be valid  directory path"
+                    return (value == null ||
+                            resolveTypedDatabase(value) == null)
+                        ? "Not an annotations database"
                         : null;
                   },
                 ),
@@ -444,13 +470,15 @@ class _AnnDbSelectState extends State<AnnDbSelect> {
                     confirmButtonText: "Select Annotations Database",
                   );
 
-                  if (dTemp == null) {
-                  } else {
-                    if (Directory(dTemp).existsSync()) {
-                      filedata.setAnnotationsFile(dTemp);
-                      myController.text = dTemp;
-                    }
+                  if (dTemp == null) return;
+                  myController.text = dTemp;
+                  if (isAnnotationsDatabase(dTemp)) {
+                    filedata.setAnnotationsFile(dTemp);
+                  } else if (filedata.annFileSet) {
+                    filedata.clearAnnotationsFile();
                   }
+                  // Show (or clear) the field's error for the chosen folder
+                  _fieldKey.currentState?.validate();
                 },
               ),
             ],
@@ -539,6 +567,21 @@ class DomtblEdit extends StatefulWidget {
 }
 
 class _DomtblEditState extends State<DomtblEdit> {
+  // Kept so dispose() doesn't have to look up the provider
+  late final FileData _filedata;
+
+  @override
+  void initState() {
+    super.initState();
+    _filedata = context.read<FileData>();
+  }
+
+  @override
+  void dispose() {
+    _filedata.forgetDomtbloutFileValidity(widget.which);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<FileData>(
@@ -559,8 +602,11 @@ class _DomtblEditState extends State<DomtblEdit> {
                           : "Illegal index passed to DomTblEdit",
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   // Update on every edit, not just on Enter (see AnnDbSelect).
+                  // While the text isn't a valid file, the entry is marked
+                  // invalid so Load Data can't use its old file.
                   onChanged: (String value) {
                     final v = resolveTypedFile(value);
+                    filedata.setDomtbloutFileValid(widget.which, v != null);
                     if (v != null &&
                         widget.which >= 0 &&
                         widget.which < filedata.domtbloutFiles.length &&
@@ -658,12 +704,6 @@ void showExportDialog(BuildContext context) {
   // The dialog builders below shadow `context`, so keep a handle on the page's
   // context for reporting errors after the dialog has closed.
   final BuildContext pageContext = context;
-  // Set once here, not in the Consumer builder: the builder reruns whenever
-  // FileData changes, which onChanged triggers on every keystroke.  An empty
-  // field shows the hint text instead.
-  final myController = TextEditingController(
-    text: context.read<FileData>().exportFile,
-  );
 
   final currentLocation =
       GoRouter.of(context).routerDelegate.currentConfiguration.uri.toString();
@@ -680,69 +720,13 @@ void showExportDialog(BuildContext context) {
         title: const Text("Export Page Contents to CsV"),
         backgroundColor: Theme.of(context).colorScheme.onPrimary,
         titleTextStyle: TextStyle(color: Theme.of(context).colorScheme.primary),
-        content: Consumer3<FileData, SearchData, HSettings>(
-          builder: (context, fileData, searchData, hsettings, child) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: "Enter or choose output file name",
-                          hintStyle: TextStyle(
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          border: OutlineInputBorder(
-                            borderSide: BorderSide(
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                          ),
-                        ),
-                        controller: myController,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        // Update on every edit, not just on Enter.  An
-                        // unusable path clears exportFile, which disables
-                        // Export, rather than leaving an earlier path in place.
-                        onChanged: (String value) {
-                          final v = resolveTypedOutputFile(value) ?? "";
-                          pathFromPicker = false;
-                          if (v != fileData.exportFile) {
-                            fileData.exportFile = v;
-                          }
-                        },
-                        validator: (String? value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return "Please specify a file";
-                          }
-                          return resolveTypedOutputFile(value) == null
-                              ? "Directory does not exist"
-                              : null;
-                        },
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.folder),
-                      color: Theme.of(context).colorScheme.primary,
-                      onPressed: () async {
-                        final FileSaveLocation? loc = await getSaveLocation();
-                        if (loc == null) {
-                        } else {
-                          pathFromPicker = true;
-                          fileData.exportFile = loc.path;
-                          myController.text = loc.path;
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _ExportPathField(
+              onPathSet: (bool fromPicker) => pathFromPicker = fromPicker,
+            ),
+          ],
         ),
         actions: <Widget>[
           Consumer3<FileData, HSettings, SearchData>(
@@ -811,6 +795,92 @@ void showExportDialog(BuildContext context) {
       );
     },
   );
+}
+
+// The export dialog's file name field and folder button.  A widget of its own
+// so that the text controller lives (and is disposed) with the field, rather
+// than outliving the dialog.  onPathSet reports whether the latest path came
+// from the save dialog (true) or was typed (false).
+class _ExportPathField extends StatefulWidget {
+  const _ExportPathField({required this.onPathSet});
+  final void Function(bool fromPicker) onPathSet;
+
+  @override
+  State<_ExportPathField> createState() => _ExportPathFieldState();
+}
+
+class _ExportPathFieldState extends State<_ExportPathField> {
+  // Set once here, not in build: FileData changes on every keystroke, and
+  // resetting the text then would discard what the user is typing.  An empty
+  // field shows the hint text instead.
+  late final TextEditingController _controller = TextEditingController(
+    text: context.read<FileData>().exportFile,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fileData = context.read<FileData>();
+    return Row(
+      children: [
+        Expanded(
+          child: TextFormField(
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            decoration: InputDecoration(
+              hintText: "Enter or choose output file name",
+              hintStyle: TextStyle(
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              border: OutlineInputBorder(
+                borderSide: BorderSide(
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+            controller: _controller,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            // Update on every edit, not just on Enter.  An unusable path
+            // clears exportFile, which disables Export, rather than leaving an
+            // earlier path in place.
+            onChanged: (String value) {
+              final v = resolveTypedOutputFile(value) ?? "";
+              widget.onPathSet(false);
+              if (v != fileData.exportFile) {
+                fileData.exportFile = v;
+              }
+            },
+            validator: (String? value) {
+              if (value == null || value.trim().isEmpty) {
+                return "Please specify a file";
+              }
+              return resolveTypedOutputFile(value) == null
+                  ? "Directory does not exist"
+                  : null;
+            },
+          ),
+        ),
+        IconButton(
+          icon: Icon(Icons.folder),
+          color: Theme.of(context).colorScheme.primary,
+          onPressed: () async {
+            final FileSaveLocation? loc = await getSaveLocation();
+            // The dialog may have been closed while the save dialog was open
+            if (loc == null || !mounted) return;
+            widget.onPathSet(true);
+            fileData.exportFile = loc.path;
+            _controller.text = loc.path;
+          },
+        ),
+      ],
+    );
+  }
 }
 
 int maxDepthBelowRoot(Node root, Map<PlatformInt64, Node> graph) {

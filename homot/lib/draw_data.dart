@@ -149,23 +149,30 @@ void _addButton(
             "\nDomain matched HMM positions ${domain.hmmStart}-${domain.hmmEnd}";
       }
     } else {
+      // An annotation from the database, not a search hit, so describe it in
+      // its own terms rather than the query's.
       tooltipText = "Domain: ${domain.name}";
       tooltipText += "\nDescription: ${domain.description}";
-      if (!domain.fromBlast) {
+      // The placeholder for sequences missing from the annotation database
+      // has no real e-value (the Rust side uses f64::MAX) or HMM data.
+      final bool hasHmmData =
+          !domain.fromBlast && domain.domEvalue < double.maxFinite;
+      if (hasHmmData) {
         tooltipText +=
-            "\nDomain E-value: ${domain.domEvalue.toStringAsExponential(2)}";
+            "\nAnnotation E-value: ${domain.domEvalue.toStringAsExponential(2)}";
       }
+      // seqEvalue is the search hit's e-value, not this annotation's
       tooltipText +=
-          "\nSequence e-value: ${seqEvalue.toStringAsExponential(2)}";
+          "\nSearch hit e-value for this sequence: ${seqEvalue.toStringAsExponential(2)}";
       tooltipText += "\nTarget sequence length: $seqLength";
-      if (!domain.fromBlast) {
+      if (hasHmmData) {
         tooltipText += "\nDomain HMM length: ${domain.hmmLength}";
       }
       tooltipText +=
-          "\nQuery matched sequence positions ${domain.seqStart}-${domain.seqEnd}";
-      if (!domain.fromBlast) {
+          "\nDomain occupies sequence positions ${domain.seqStart}-${domain.seqEnd}";
+      if (hasHmmData) {
         tooltipText +=
-            "\nDomain matched HMM positions ${domain.hmmStart}-${domain.hmmEnd}";
+            "\nDomain matches HMM positions ${domain.hmmStart}-${domain.hmmEnd}";
       }
     }
   }
@@ -1230,6 +1237,15 @@ class _DrawHitState extends State<DrawHit> {
       );
     }
   }
+}
+
+// For a ListView of category cards keyed by ValueKey(signature): finds the
+// card's current index, or null if its category is gone, so the list can move
+// the card's state along with it.
+int? categoryIndexForKey(List<SigCategory> categories, Key key) {
+  if (key is! ValueKey<int>) return null;
+  final int index = categories.indexWhere((c) => c.signature == key.value);
+  return index >= 0 ? index : null;
 }
 
 // Widget to display the information for a category of hits

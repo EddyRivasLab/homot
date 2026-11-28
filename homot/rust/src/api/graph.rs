@@ -12,6 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::f64::MAX;
 
 const UNKNOWN_TAXID:i64 = -1;
+// Domain ID of the placeholder domain given to sequences missing from the annotation
+// database (see placeholder_sequence).  Never a real domain's ID.
+const PLACEHOLDER_DOMAIN_ID: u32 = 0xffffffff;
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Dmap{
     pub domain: u32,
@@ -348,6 +351,16 @@ pub fn fetch_graph(annfile: String, domtblout_files: Vec<String>, eval_max: f64,
         root_hits: Vec::new(),
     };
 
+    // Make sure annfile is an existing fjall database before opening it.  fjall's open()
+    // creates a new, empty database in any folder that doesn't already contain one, which
+    // would leave fjall's files behind in whatever folder the user mistakenly selected.
+    // fjall marks a database folder with a file named "version" (fjall::file::FJALL_MARKER,
+    // which fjall doesn't export).
+    if !std::path::Path::new(&annfile).join("version").is_file() {
+        results.message = format!("{annfile} is not an annotations database");
+        return results;
+    }
+
     // open the database
     let db_config = Config::new(&annfile);
     let keyspace = match db_config.open() {
@@ -498,7 +511,7 @@ pub fn fetch_graph(annfile: String, domtblout_files: Vec<String>, eval_max: f64,
     results.depth = depth;
     results.root = root;
     results.root_hits= temp.categories;
-    results.graph = graph.into_iter().collect::<HashMap<i64, Node>>(); // Convert the DashMap into a HashMap that Dart understands.
+    results.graph = graph.into_iter().collect::<HashMap<i64, Node>>();
     results.hits = hits; // must be after call to find_hits_below_node because of borrow rules
 
     results
@@ -711,74 +724,9 @@ annotation_db: &PartitionHandle, domain_map: &HashMap<u32, Dmap> ) -> Result<i64
             // amount of time we hold locks, at the cost of redundant work when there are multiple hits to a sequence
 
             // get the annotated sequence from the db that corresponds to the target
-            let res1 = match annotation_db.get(&target_name){
-                Err(_why) => {
-                    //errmsg =format!("Error fetching sequence {} from annotation database, reason was: {}", target_name, why);
-                    None
-                }
-                Ok(d) => d,
-            };
-            let seq_ann: AnnotatedSequence = match res1{
-                Some(d) => match rmp_serde::from_slice(&d){
-                    Ok(d) => {
-                        d},
-
-                    Err(_msg) => {
-                        let mut fake_sequence = AnnotatedSequence{
-                            name: target_name.clone(),
-                            sequence: str::repeat("X", target_length as usize),
-                            description: String::new(),
-                            length: target_length, // This is a fake sequence, not in the database
-                            taxid: UNKNOWN_TAXID,  // Unknown for now, will be patched to graph root in build_graph_from_hits
-                            domains: Vec::new(),
-                            structure_domains: Vec::new(),
-                            real: false, // This is a fake sequence, not in the database
-                            };
-                           let struct_domain = DbDomain{
-                                domain: 0xffffffff,
-                                clan: 0xffff,
-                                alifrom: 1,
-                                alito: target_length,
-                                hmmfrom: 1,
-                                hmmto: hmm_length,
-                                eval: MAX,
-                                full_match_start: true,
-                                full_match_end: true,
-                            };
-                            let all_domain = struct_domain.clone();
-                            fake_sequence.domains.push(all_domain);
-                            fake_sequence.structure_domains.push(struct_domain);
-                            fake_sequence
-                    },
-                },
-                None => {
-                    let mut fake_sequence = AnnotatedSequence{
-                        name: target_name.clone(),
-                        sequence: str::repeat("X", target_length as usize),
-                        description: String::new(),
-                        length: target_length, // This is a fake sequence, not in the database
-                        taxid: UNKNOWN_TAXID,  // Unknown for now, will be patched to graph root in build_graph_from_hits
-                        domains: Vec::new(),
-                        structure_domains: Vec::new(),
-                        real: false, // This is a fake sequence, not in the database
-                        };
-                       let struct_domain = DbDomain{
-                            domain: 0xffffffff,
-                            clan: 0xffff,
-                            alifrom: 1,
-                            alito: target_length,
-                            hmmfrom: 1,
-                            hmmto: hmm_length,
-                            eval: MAX,
-                            full_match_start: true,
-                            full_match_end: true,
-                        };
-                        let all_domain = struct_domain.clone();
-                        fake_sequence.domains.push(all_domain);
-                        fake_sequence.structure_domains.push(struct_domain);
-                        fake_sequence
-                
-                },
+            let seq_ann = match lookup_sequence(annotation_db, &target_name, target_length, &my_err_msg){
+                Some(s) => s,
+                None => return, // error recorded; the whole load will fail
             };
 
             // Convert the sequence's domain lists from database format into viewer format
@@ -955,45 +903,13 @@ annotation_db: &PartitionHandle, domain_map: &HashMap<u32, Dmap> ) -> Result<i64
             // data structure before we see if there's already one.  This will simplify the DashMap access and reduce the
             // amount of time we hold locks, at the cost of redundant work when there are multiple hits to a sequence
 
-            // get the annotated sequence from the db that corresponds to the target
-            let res1 = match annotation_db.get(&target_name){
-                Err(_why) => {
-                    //errmsg =format!("Error fetching sequence {} from annotation database, reason was: {}", target_name, why);
-                    None
-                }
-                Ok(d) => d,
-            };
-            let seq_ann: AnnotatedSequence = match res1{
-                Some(d) => match rmp_serde::from_slice(&d){
-                    Ok(d) => d,
-                    Err(_msg) => {
-                     //errmsg = format!("Deserialization error for Annotated Sequence, reason was: {}" , &msg.to_string());
-                    AnnotatedSequence{
-                        name: target_name.clone(),
-                        sequence: str::repeat("X", seq_end as usize),
-                        description: String::new(),
-                        length: seq_end, // This is a fake sequence, not in the database
-                        taxid: UNKNOWN_TAXID,  // Unknown for now, will be patched to graph root in build_graph_from_hits
-                        domains: Vec::new(),
-                        structure_domains: Vec::new(),
-                        real: false, // This is a fake sequence, not in the database
-                    }
-                    },
-                },
-                None => {let fake_sequence = AnnotatedSequence{
-                        name: target_name.clone(),
-                        sequence: str::repeat("X", seq_end as usize),
-                        description: String::new(),
-                        length: seq_end, // This is a fake sequence, not in the database
-                        taxid: UNKNOWN_TAXID,  // Unknown for now, will be patched to graph root in build_graph_from_hits
-                        domains: Vec::new(),
-                        structure_domains: Vec::new(),
-                        real: false, // This is a fake sequence, not in the database
-                        };
-                    
-                        fake_sequence
-                
-                },
+            // get the annotated sequence from the db that corresponds to the target.  BLAST's
+            // standard tabular output doesn't give the subject's length, so a sequence that's
+            // missing from the database is assumed to end where this alignment does (whichever
+            // way round the coordinates are); later lines that reach further lengthen it.
+            let seq_ann = match lookup_sequence(annotation_db, &target_name, seq_start.max(seq_end), &my_err_msg){
+                Some(s) => s,
+                None => return, // error recorded; the whole load will fail
             };
 
             // Convert the sequence's domain lists from database format into viewer format
@@ -1370,6 +1286,58 @@ pub fn collect_hits(root: &i64, graph: &HashMap<i64, Node>, hits: &mut Vec<i64>)
     Ok(())
 }
 
+// A stand-in for a sequence that isn't in the annotation database.  It carries one
+// placeholder domain covering the whole sequence, whose ID isn't in the domain map, so
+// db_domains_to_domains names it "Sequence not in annotation database" and the hit is
+// grouped under that structure.  eval = MAX tells the viewer that it has no real
+// e-value or HMM data.  Used by both the HMMER and BLAST readers so that missing
+// sequences look the same whichever kind of search found them.
+fn placeholder_sequence(name: &str, length: u32) -> AnnotatedSequence {
+    let domain = DbDomain {
+        domain: PLACEHOLDER_DOMAIN_ID,
+        clan: 0xffff,
+        alifrom: 1,
+        alito: length,
+        hmmfrom: 1,
+        hmmto: length,
+        eval: MAX,
+        full_match_start: true,
+        full_match_end: true,
+    };
+    AnnotatedSequence {
+        name: name.to_string(),
+        sequence: "X".repeat(length as usize),
+        description: String::new(),
+        length,
+        taxid: UNKNOWN_TAXID, // patched to the graph root in build_graph_from_hits
+        domains: vec![domain.clone()],
+        structure_domains: vec![domain],
+        real: false,
+    }
+}
+
+// Fetches target_name's annotations from the database.  A sequence that isn't in the
+// database gets a placeholder placeholder_length residues long.  A read or decode error
+// is recorded in err_msg (unless an earlier error already was) and returns None, so a
+// damaged database fails the load with a message rather than every hit silently
+// appearing to be missing from it.
+fn lookup_sequence(annotation_db: &PartitionHandle, target_name: &str, placeholder_length: u32,
+    err_msg: &Mutex<String>) -> Option<AnnotatedSequence> {
+    let error = match annotation_db.get(target_name) {
+        Ok(None) => return Some(placeholder_sequence(target_name, placeholder_length)),
+        Ok(Some(d)) => match rmp_serde::from_slice(&d) {
+            Ok(seq) => return Some(seq),
+            Err(e) => format!("Error decoding sequence {} from the annotation database: {}", target_name, e),
+        },
+        Err(e) => format!("Error reading sequence {} from the annotation database: {}", target_name, e),
+    };
+    let mut msg = err_msg.lock().unwrap();
+    if msg.is_empty() {
+        *msg = error;
+    }
+    None
+}
+
 // Converts a list of domains from the annotation database's compact format into the
 // format the viewer uses, looking up each domain's name and metadata in domain_map.
 // Domains whose ID isn't in domain_map (e.g. the placeholder domain added for sequences
@@ -1379,7 +1347,13 @@ fn db_domains_to_domains(db_domains: &[DbDomain], domain_map: &HashMap<u32, Dmap
         let ddata = match domain_map.get(&db_domain.domain) {
             None => Dmap{
                 domain: 0xffff,
-                name: "Sequence not in annotation database".to_string(),
+                // Only placeholder_sequence's domain means the sequence itself is missing;
+                // any other unknown ID is a real annotation the domain table lacks.
+                name: if db_domain.domain == PLACEHOLDER_DOMAIN_ID {
+                    "Sequence not in annotation database".to_string()
+                } else {
+                    format!("Unknown domain (ID {})", db_domain.domain)
+                },
                 description: "".to_string(),
                 clan_name: "".to_string(),
                 hmm_length: 0,
@@ -1439,4 +1413,106 @@ fn create_domain_id_map(db: &fjall::PartitionHandle) -> Result<HashMap<u32, Dmap
 
     }
    Ok(map)
-} 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Pointing fetch_graph at a folder that isn't a fjall database must fail
+    // without creating fjall's files in that folder.
+    #[test]
+    fn fetch_graph_rejects_non_database_folder_without_writing() {
+        // A fresh, uniquely named folder, removed when `dir` is dropped (even if
+        // an assertion fails)
+        let dir = tempfile::tempdir().unwrap();
+        let results = fetch_graph(dir.path().to_string_lossy().to_string(), vec![], f64::MAX, 0.0, f64::MAX, 0.0,
+            DataFileType::Infer, true, true, true, true, true, true, true);
+        let entries = std::fs::read_dir(dir.path()).unwrap().count();
+        assert!(!results.succeeded);
+        assert!(results.message.contains("is not an annotations database"), "{}", results.message);
+        assert_eq!(entries, 0, "fetch_graph created files in a non-database folder");
+    }
+
+    // An empty annotation database (so every hit is "not in the database"), plus the
+    // temporary folder holding it, which must outlive the returned handles.
+    fn empty_annotations_db() -> (tempfile::TempDir, fjall::Keyspace, PartitionHandle) {
+        let dir = tempfile::tempdir().unwrap();
+        let keyspace = Config::new(dir.path().join("db")).open().unwrap();
+        let annotations = keyspace.open_partition("annotations", PartitionCreateOptions::default()).unwrap();
+        (dir, keyspace, annotations)
+    }
+
+    // Reads `contents` as a search result file of the given type.
+    fn read_hits(dir: &tempfile::TempDir, contents: &str, file_type: DataFileType, db: &PartitionHandle)
+        -> Result<DashMap<String, Hit>, String> {
+        let path = dir.path().join("hits.txt");
+        std::fs::write(&path, contents).unwrap();
+        let mut hits = DashMap::new();
+        read_hits_from_file(path.to_str().unwrap(), &mut hits, 0.0, f64::MAX, 0.0, f64::MAX, db,
+            &HashMap::new(), &file_type)?;
+        Ok(hits)
+    }
+
+    // Checks that a hit is a "not in annotation database" placeholder of the given length.
+    fn assert_placeholder(hit: &Hit, length: u32) {
+        assert_eq!(hit.seq_length, length);
+        assert_eq!(hit.sequence.len(), length as usize);
+        for domains in [&hit.domains, &hit.structure_domains] {
+            assert_eq!(domains.len(), 1);
+            assert_eq!(domains[0].name, "Sequence not in annotation database");
+            assert_eq!((domains[0].seq_start, domains[0].seq_end), (1, length));
+            assert_eq!(domains[0].dom_evalue, f64::MAX);
+        }
+    }
+
+    const DOMTBLOUT_LINE: &str = "seqA - 300 PF00001 - 120 1e-20 50.0 0.1 1 1 1e-21 1e-21 49.0 0.1 1 120 10 130 5 135 0.95 desc\n";
+
+    // A HMMER hit to a sequence missing from the database gets a placeholder as long as
+    // the target length that domtblout reports.
+    #[test]
+    fn domtblout_hit_missing_from_database_gets_placeholder() {
+        let (dir, _keyspace, db) = empty_annotations_db();
+        let hits = read_hits(&dir, DOMTBLOUT_LINE, DataFileType::DomTblOut, &db).unwrap();
+        assert_placeholder(&hits.get("seqA").unwrap(), 300);
+    }
+
+    // A BLAST hit to a missing sequence gets the same kind of placeholder, as long as the
+    // furthest alignment end seen; a later line reaching further lengthens it, and
+    // reversed subject coordinates are handled.
+    #[test]
+    fn blast_hit_missing_from_database_gets_placeholder() {
+        let (dir, _keyspace, db) = empty_annotations_db();
+        let contents = "query1 seqB 90.0 100 10 0 1 100 20 119 1e-30 200\n\
+                        query1 seqB 80.0 100 10 0 1 100 150 250 1e-10 100\n\
+                        query1 seqC 90.0 50 5 0 1 50 80 31 1e-5 60\n";
+        let hits = read_hits(&dir, contents, DataFileType::Blast, &db).unwrap();
+        let seq_b = hits.get("seqB").unwrap();
+        assert_placeholder(&seq_b, 250);
+        assert_eq!(seq_b.queries.len(), 2);
+        assert_placeholder(&hits.get("seqC").unwrap(), 80);
+    }
+
+    // Only the placeholder's ID is labelled as a missing sequence; any other ID missing
+    // from the domain table is labelled as an unknown domain.
+    #[test]
+    fn unknown_domain_id_is_not_labelled_as_missing_sequence() {
+        let db_domain = |domain| DbDomain { domain, clan: 0xffff, alifrom: 1, alito: 10, hmmfrom: 1,
+            hmmto: 10, eval: 1e-5, full_match_start: true, full_match_end: true };
+        let domains = db_domains_to_domains(&[db_domain(PLACEHOLDER_DOMAIN_ID), db_domain(42)], &HashMap::new());
+        assert_eq!(domains[0].name, "Sequence not in annotation database");
+        assert_eq!(domains[1].name, "Unknown domain (ID 42)");
+    }
+
+    // A database entry that can't be decoded fails the load rather than being treated as
+    // a sequence that's missing from the database.
+    #[test]
+    fn undecodable_database_entry_is_an_error() {
+        let (dir, _keyspace, db) = empty_annotations_db();
+        db.insert("seqA", b"not msgpack").unwrap();
+        let Err(err) = read_hits(&dir, DOMTBLOUT_LINE, DataFileType::DomTblOut, &db) else {
+            panic!("an undecodable database entry was accepted");
+        };
+        assert!(err.contains("Error decoding sequence seqA"), "{}", err);
+    }
+}

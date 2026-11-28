@@ -79,8 +79,14 @@ class _AllStructurePageState extends State<AllStructurePage> {
                 child: ListView.builder(
                   controller: _allStructureScrollController,
                   itemCount: theHits.length,
+                  // Each card is keyed by its domain structure, so a card's
+                  // state (e.g. expanded) follows its category when removing
+                  // or restoring a node reorders the categories.
+                  findChildIndexCallback:
+                      (Key key) => categoryIndexForKey(theHits, key),
                   itemBuilder: (BuildContext context, int index) {
                     return Card(
+                      key: ValueKey<int>(theHits[index].signature),
                       margin: EdgeInsets.only(bottom: 8),
                       color: Theme.of(context).colorScheme.surface,
                       child: DrawCategory(
