@@ -18,6 +18,8 @@ import 'package:patterns_canvas/patterns_canvas.dart';
 
 const edgePad =
     3.0; // padding to leave at the edge of the screen when drawing a hit
+const legendIndent =
+    6.0; // space between the left edge of a card and the legend text
 
 double pixelsPerResidue(
   int maxLength,
@@ -84,7 +86,9 @@ String domainLabel(
   );
 
   testPainter.layout();
-  return (testPainter.width, testPainter.preferredLineHeight);
+  // The legend width includes its indent, so everything drawn to the right of
+  // the legend (domains, buttons, sequence) shifts over along with it.
+  return (testPainter.width + legendIndent, testPainter.preferredLineHeight);
 }
 
 void _addButton(
@@ -323,8 +327,13 @@ class DrawDomains extends StatelessWidget {
     var queryRows = _mapDomainsToRows(queries);
     // now, figure out how many lines are needed for the queries.  This is harder,
     // because they aren't pre-sorted
-    var queryStartRow = domainRows.isNotEmpty ? domainRows.length : 1;
-    var numLines = queryRows.isNotEmpty ? queryStartRow + queryRows.length : 1;
+    final layout = _computeVerticalLayout(
+      Theme.of(context).textTheme,
+      allDomains,
+      domainRows.length,
+      queryRows.length,
+      textHeight,
+    );
     //print("width = $width textWidth = $textWidth length = $length");
     List<Widget> buttons = createButtons(
       newDomains,
@@ -332,7 +341,7 @@ class DrawDomains extends StatelessWidget {
       width,
       textWidth,
       textHeight,
-      queryStartRow,
+      layout,
       queries,
       queryRows,
       seqLength,
@@ -347,13 +356,12 @@ class DrawDomains extends StatelessWidget {
       totalWidth: width,
       widthOffset: textWidth,
       heightPerLine: textHeight,
-      queryStartRow: queryStartRow,
+      layout: layout,
       queries: queries,
       queryRows: queryRows,
       searchdata: searchdata,
       textTheme: Theme.of(context).textTheme,
       colorScheme: Theme.of(context).colorScheme,
-      buttons: buttons,
       allDomains: allDomains,
       pixelsPerResidue: pixelsPerResidue,
     );
@@ -361,10 +369,7 @@ class DrawDomains extends StatelessWidget {
       children:
           <Widget>[
             CustomPaint(
-              size: Size(
-                width,
-                textHeight * (numLines * lineSpace + (lineSpace / 2)),
-              ),
+              size: Size(width, layout.totalHeight),
               painter: myPainter,
             ),
           ] +
@@ -375,13 +380,90 @@ class DrawDomains extends StatelessWidget {
 
 const double lineSpace = 1.4;
 
+// Vertical positions of the two sections (domain structure and query homology)
+// of a DrawDomains widget. Computed once in build() and shared by the painter
+// and createButtons so that the drawing and the tap targets always line up.
+class DomainVerticalLayout {
+  final double structureTextTop; // top of the structure legend text
+  final double structureTop; // startHeight for the structure rows
+  final double queryTextTop; // top of the query legend text
+  final double queryTop; // startHeight for the query rows
+  final double totalHeight;
+  const DomainVerticalLayout(
+    this.structureTextTop,
+    this.structureTop,
+    this.queryTextTop,
+    this.queryTop,
+    this.totalHeight,
+  );
+}
+
+const TextHeightBehavior _legendHeightBehavior = TextHeightBehavior(
+  applyHeightToFirstAscent: false,
+  applyHeightToLastDescent: false,
+  leadingDistribution: TextLeadingDistribution.even,
+);
+
+String _structureLegend(bool allDomains) =>
+    allDomains ? "Sequence\nDomains" : "Domain\nStructure";
+const String _queryLegend = "Query\nHomology";
+
+double _legendHeight(TextTheme textTheme, String text) {
+  final painter = TextPainter(
+    textAlign: TextAlign.start,
+    textDirection: TextDirection.ltr,
+    textHeightBehavior: _legendHeightBehavior,
+    text: TextSpan(text: text, style: textTheme.bodyMedium),
+  )..layout();
+  return painter.height;
+}
+
+// Each section is as tall as the larger of its legend text and its rows; the
+// smaller of the two is vertically centered within the section.
+DomainVerticalLayout _computeVerticalLayout(
+  TextTheme textTheme,
+  bool allDomains,
+  int structureRows,
+  int queryRows,
+  double heightPerLine,
+) {
+  final double structureText = _legendHeight(
+    textTheme,
+    _structureLegend(allDomains),
+  );
+  final double structureRowsHeight = structureRows * lineSpace * heightPerLine;
+  final double structureBlock = max(structureText, structureRowsHeight);
+
+  final double queryText = _legendHeight(textTheme, _queryLegend);
+  final double queryRowsHeight = queryRows * lineSpace * heightPerLine;
+  final double queryBlock = max(queryText, queryRowsHeight);
+
+  // Empty space below the query section so the legend text doesn't run into
+  // the bottom edge of the enclosing card (whose rounded corner clips it).
+  final double bottomPad = (lineSpace - 1) / 2 * heightPerLine;
+
+  return DomainVerticalLayout(
+    (structureBlock - structureText) / 2,
+    (structureBlock - structureRowsHeight) / 2,
+    structureBlock + (queryBlock - queryText) / 2,
+    structureBlock + (queryBlock - queryRowsHeight) / 2,
+    structureBlock + queryBlock + bottomPad,
+  );
+}
+
+// Top of the drawn domain rect for row i of a section that starts at sectionTop.
+double _rectTop(double sectionTop, int i, double heightPerLine) =>
+    sectionTop +
+    i * lineSpace * heightPerLine +
+    (lineSpace - 1) / 2 * heightPerLine;
+
 List<Widget> createButtons(
   final List<Domain> domains,
   final List<List<int>> domainRows,
   final double totalWidth,
   final double widthOffset,
   final double heightPerLine,
-  final int queryStartRow,
+  final DomainVerticalLayout layout,
   final List<Domain> queries,
   final List<List<int>> queryRows,
   final int seqLength,
@@ -397,10 +479,11 @@ List<Widget> createButtons(
       final double start = domain.seqStart * pixelsPerResidue + widthOffset;
       final double end = domain.seqEnd * pixelsPerResidue + widthOffset;
       final double domainWidth = end - start;
+      final double top = _rectTop(layout.structureTop, i, heightPerLine);
       _addButton(
         buttons,
-        (i * lineSpace + (lineSpace / 2)) * heightPerLine,
-        (((i) * lineSpace + (lineSpace / 2)) * heightPerLine) + heightPerLine,
+        top,
+        top + heightPerLine,
         start,
         start + domainWidth,
         domain,
@@ -419,11 +502,11 @@ List<Widget> createButtons(
       final double start = query.seqStart * pixelsPerResidue + widthOffset;
       final double end = query.seqEnd * pixelsPerResidue + widthOffset;
       final double domainWidth = end - start;
+      final double top = _rectTop(layout.queryTop, i, heightPerLine);
       _addButton(
         buttons,
-        ((queryStartRow + i) * lineSpace + (lineSpace / 2)) * heightPerLine,
-        (((queryStartRow + i) * lineSpace + (lineSpace / 2)) * heightPerLine) +
-            heightPerLine,
+        top,
+        top + heightPerLine,
         start,
         start + domainWidth,
         query,
@@ -446,13 +529,12 @@ class DomainPainter extends CustomPainter {
   final double totalWidth;
   final double widthOffset;
   final double heightPerLine;
-  final int queryStartRow;
+  final DomainVerticalLayout layout;
   final List<Domain> queries;
   final List<List<int>> queryRows;
   final SearchData searchdata;
   final TextTheme textTheme;
   final ColorScheme colorScheme;
-  List<Widget> buttons;
   final bool allDomains;
   final double pixelsPerResidue;
 
@@ -463,13 +545,12 @@ class DomainPainter extends CustomPainter {
     required this.totalWidth,
     required this.widthOffset,
     required this.heightPerLine,
-    required this.queryStartRow,
+    required this.layout,
     required this.queries,
     required this.queryRows,
     required this.searchdata,
     required this.textTheme,
     required this.colorScheme,
-    required this.buttons,
     required this.allDomains,
     required this.pixelsPerResidue,
   });
@@ -478,12 +559,10 @@ class DomainPainter extends CustomPainter {
     BuildContext context,
     Canvas canvas,
     Paint paint,
-    int startRow,
     List<Domain> domains,
     List<List<int>> domainRows,
     double startHeight,
     TextTheme textTheme,
-    List<Widget> buttons,
     Size size,
     double endWidth,
     bool query,
@@ -501,11 +580,11 @@ class DomainPainter extends CustomPainter {
       if (!query) {
         final p3 = Offset(
           widthOffset,
-          ((startRow + i) * lineSpace) * heightPerLine + startHeight,
+          i * lineSpace * heightPerLine + startHeight,
         );
         final p4 = Offset(
           widthOffset,
-          ((startRow + i) * (lineSpace) + lineSpace) * heightPerLine + startHeight,
+          (i + 1) * (lineSpace) * heightPerLine + startHeight,
         );
 
         canvas.drawLine(
@@ -525,13 +604,12 @@ class DomainPainter extends CustomPainter {
         _drawDomain(
           canvas,
           paint,
-          Offset(start, ((startRow + i) * lineSpace) * heightPerLine + startHeight),
+          Offset(start, i * lineSpace * heightPerLine + startHeight),
           domainWidth,
           heightPerLine,
           lastEnds[i],
           domain,
           textTheme,
-          buttons,
           addPatterns,
           pfamNames,
           showInterproIdAs,
@@ -545,11 +623,11 @@ class DomainPainter extends CustomPainter {
       if (lastEnds[j] <= endWidth && !query) {
         final p1 = Offset(
           lastEnds[j],
-          ((startRow + j) * lineSpace + (lineSpace / 2)) * heightPerLine,
+          (j + 0.5) * lineSpace * heightPerLine + startHeight,
         );
         final p2 = Offset(
           endWidth,
-          ((startRow + j) * lineSpace + (lineSpace / 2)) * heightPerLine,
+          (j + 0.5) * lineSpace * heightPerLine + startHeight,
         );
         canvas.drawLine(
           p1,
@@ -561,11 +639,11 @@ class DomainPainter extends CustomPainter {
 
         final p3 = Offset(
           endWidth,
-          ((startRow + j) * lineSpace) * heightPerLine,
+          j * lineSpace * heightPerLine + startHeight,
         );
         final p4 = Offset(
           endWidth,
-          ((startRow + j) * (lineSpace) + lineSpace) * heightPerLine,
+          (j + 1) * lineSpace * heightPerLine + startHeight,
         );
 
         canvas.drawLine(
@@ -588,7 +666,6 @@ class DomainPainter extends CustomPainter {
     double lastEnd,
     Domain domain,
     TextTheme textTheme,
-    List<Widget> buttons,
     bool addPatterns,
     bool pfamNames,
     ShowInterproIdEnum showInterproIdAs,
@@ -608,13 +685,11 @@ class DomainPainter extends CustomPainter {
     );
     // First, the line preceeding the domain
     final double start = position.dx;
-    final double startY =
-        query
-            ? position.dy + (heightPerLine * lineSpace) / 2
-            : position.dy +
-                (heightPerLine *
-                    (lineSpace - 1) /
-                    2); // adjust for spacing between rows
+    final double startY = _rectTop(
+      position.dy,
+      0,
+      heightPerLine,
+    ); // adjust for spacing between rows
     if (start > lastEnd && !query) {
       final p1 = Offset(
         lastEnd,
@@ -792,60 +867,33 @@ class DomainPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     // Draw domain structure of the sequence that the hit matched
     Paint paint = Paint()..style = PaintingStyle.fill;
+    final legendStyle = textTheme.bodyMedium!.copyWith(
+      color: colorScheme.onSurface,
+    );
     TextPainter legendPainter = TextPainter(
       textAlign: TextAlign.start,
       textDirection: TextDirection.ltr,
-      textHeightBehavior: const TextHeightBehavior(
-      applyHeightToFirstAscent: false,
-      applyHeightToLastDescent: false,
-      leadingDistribution: TextLeadingDistribution.even,
-      ),
-    );
-    if (allDomains) {
-      legendPainter.text = TextSpan(
-        text: "Sequence\nDomains",
-        style: textTheme.bodyMedium!.copyWith(color: colorScheme.onSurface),
-        
-      );
-    } else {
-      legendPainter.text = TextSpan(
-        text: "Domain\nStructure",
-        style: textTheme.bodyMedium!.copyWith(color: colorScheme.onSurface),
-      );
-    }
-
-    legendPainter.layout();
-    double textHeight = legendPainter.height; // Height of legend text
-    double structureHeight = (((domainRows.length.toDouble() -1.0)*lineSpace) +1) *heightPerLine; 
-
-    double textOffset = max((structureHeight-textHeight), 0) /2;
-    double structureOffset = max((textHeight-structureHeight), 0) /2;
-    print("structureHeight = $structureHeight, textHeight = $textHeight, textOffset = $textOffset, structureOddset = $structureOffset");
-    legendPainter.paint(
-      canvas,
-      Offset(0, textOffset),
+      textHeightBehavior: _legendHeightBehavior,
     );
     legendPainter.text = TextSpan(
-      text: "Query\nHomology",
-      style: textTheme.bodyMedium!.copyWith(color: colorScheme.onSurface),
+      text: _structureLegend(allDomains),
+      style: legendStyle,
     );
-
     legendPainter.layout();
-    legendPainter.paint(
-      canvas,
-      Offset(0, (queryStartRow * lineSpace) * heightPerLine),
-    );
+    legendPainter.paint(canvas, Offset(legendIndent, layout.structureTextTop));
+
+    legendPainter.text = TextSpan(text: _queryLegend, style: legendStyle);
+    legendPainter.layout();
+    legendPainter.paint(canvas, Offset(legendIndent, layout.queryTextTop));
     // draw the structure/annotated domains
     _drawDomains(
       context,
       canvas,
       paint,
-      0,
       domains,
       domainRows,
-      structureOffset,
+      layout.structureTop,
       textTheme,
-      buttons,
       size,
       totalWidth,
       false,
@@ -858,12 +906,10 @@ class DomainPainter extends CustomPainter {
       context,
       canvas,
       paint,
-      queryStartRow,
       queries,
       queryRows,
-      0,
+      layout.queryTop,
       textTheme,
-      buttons,
       size,
       totalWidth,
       true,
@@ -1113,7 +1159,10 @@ class _DrawHitState extends State<DrawHit> {
                 ),
                 if (widget.showSequence)
                   Padding(
-                    padding: EdgeInsets.only(left: textWidth),
+                    padding: EdgeInsets.only(
+                      left: textWidth,
+                      right: legendIndent,
+                    ),
                     child: Text(
                       style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                         color: Theme.of(context).colorScheme.onSurface,
@@ -1132,7 +1181,6 @@ class _DrawHitState extends State<DrawHit> {
           widget.hit.seqLength >= widget.maxLength
               ? MediaQuery.sizeOf(context).width - edgePad
               : widget.hit.seqLength * widget.pixelsPerResidue + textWidth;
-      textWidth = 0.0;
       double adjustedPixelsPerResidue =
           widget.hit.seqLength > widget.maxLength
               ? widget.pixelsPerResidue *
@@ -1159,15 +1207,18 @@ class _DrawHitState extends State<DrawHit> {
             pixelsPerResidue: adjustedPixelsPerResidue,
           ),
           if (widget.showSequence)
-            Text(
-              "Sequence:",
-              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
+            Padding(
+              padding: EdgeInsets.only(left: legendIndent),
+              child: Text(
+                "Sequence:",
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
             ),
           if (widget.showSequence)
             Padding(
-              padding: EdgeInsets.only(left: textWidth),
+              padding: EdgeInsets.symmetric(horizontal: legendIndent),
               child: Text(
                 style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                   color: Theme.of(context).colorScheme.onSurface,
@@ -1237,12 +1288,15 @@ class _DrawCategory extends State<DrawCategory> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      overflow: TextOverflow.clip,
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        color: Theme.of(context).colorScheme.onSurface,
+                    Padding(
+                      padding: EdgeInsets.only(left: legendIndent),
+                      child: Text(
+                        overflow: TextOverflow.clip,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                        "Example: ${searchdata.hits[category.hits[0].toInt()].name}\nTaxon: ${graphdata.graph[searchdata.hits[category.hits[0].toInt()].taxid]!.name}\nDescription: ${searchdata.hits[category.hits[0].toInt()].description}",
                       ),
-                      "Example: ${searchdata.hits[category.hits[0].toInt()].name}\nTaxon: ${graphdata.graph[searchdata.hits[category.hits[0].toInt()].taxid]!.name}\nDescription: ${searchdata.hits[category.hits[0].toInt()].description}",
                     ),
                   ],
                 ),

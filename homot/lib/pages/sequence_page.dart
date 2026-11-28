@@ -51,17 +51,20 @@ class _SequencePageState extends State<SequencePage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            overflow: TextOverflow.clip,
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodyMedium!.copyWith(
-                              color: Theme.of(context).colorScheme.onSurface,
+                          Padding(
+                            padding: EdgeInsets.only(left: legendIndent),
+                            child: Text(
+                              overflow: TextOverflow.clip,
+                              style: Theme.of(
+                                context,
+                              ).textTheme.bodyMedium!.copyWith(
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                              "Sequence: ${theHit.name}"
+                              "\nE-Value: ${theHit.seqEvalue.toStringAsExponential(2)}"
+                              "\nTaxon: ${graphdata.graph[theHit.taxid]!.name}"
+                              "\nDescription: ${theHit.description}",
                             ),
-                            "Sequence: ${theHit.name}"
-                            "\nE-Value: ${theHit.seqEvalue.toStringAsExponential(2)}"
-                            "\nTaxon: ${graphdata.graph[theHit.taxid]!.name}"
-                            "\nDescription: ${theHit.description}",
                           ),
 
                           Row(

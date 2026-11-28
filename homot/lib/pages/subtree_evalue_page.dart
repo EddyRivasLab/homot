@@ -119,18 +119,21 @@ class _SubtreeEvaluePageState extends State<SubtreeEvaluePage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                overflow: TextOverflow.clip,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.bodyMedium!.copyWith(
-                                  color:
-                                      Theme.of(context).colorScheme.onSurface,
+                              Padding(
+                                padding: EdgeInsets.only(left: legendIndent),
+                                child: Text(
+                                  overflow: TextOverflow.clip,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.bodyMedium!.copyWith(
+                                    color:
+                                        Theme.of(context).colorScheme.onSurface,
+                                  ),
+                                  "Sequence: ${searchdata.hits[hitIndices[index].toInt()].name}"
+                                  "\nE-Value: ${searchdata.hits[hitIndices[index].toInt()].seqEvalue.toStringAsExponential(2)}"
+                                  "\nTaxon: ${graphdata.graph[searchdata.hits[hitIndices[index].toInt()].taxid]!.name}"
+                                  "\nDescription: ${searchdata.hits[hitIndices[index].toInt()].description}",
                                 ),
-                                "Sequence: ${searchdata.hits[hitIndices[index].toInt()].name}"
-                                "\nE-Value: ${searchdata.hits[hitIndices[index].toInt()].seqEvalue.toStringAsExponential(2)}"
-                                "\nTaxon: ${graphdata.graph[searchdata.hits[hitIndices[index].toInt()].taxid]!.name}"
-                                "\nDescription: ${searchdata.hits[hitIndices[index].toInt()].description}",
                               ),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
