@@ -2,27 +2,31 @@
 
 \homot was inspired by, and heavily based on, the excellent work that our collaborators at the European Bioinformatics Institute did on the graphical front-end for the HMMER web server \url{https://www.ebi.ac.uk/Tools/hmmer/home}.  Seeing how much our colleagues benefited from a graphical exploration of search results motivated us to develop a stand-alone tool that provides the same benefits for searches run on other systems.
 
-We are indebted to the members and alumni of the Eddy and Rivas labs who provided feedback on earlier versions of \homot.  \homot was funded in part by the National Institute of health under grant R01HG009116.  Any opinions or conclusions expressed in this document are those of the authors and do not necessarily represent the viewpoint of the {NIH}.
+We are indebted to the members and alumni of the Eddy and Rivas labs who provided feedback on earlier versions of \homot.  \homot was funded in part by the National Institutes of Health under grant R01HG009116.  Any opinions or conclusions expressed in this document are those of the authors and do not necessarily represent the viewpoint of the {NIH}.
 
 \homot relies on the taxonomic trees created by the National Center for Biotechnology Information \url{https://www.ncbi.nlm.nih.gov/}, the genomic families identified by Pfam \url{http://pfam.xfam.org/}, and the sequence sets created by \uniprot \url{https://www.uniprot.org/}, and we thank the members of these organizations for their work.  We would also like to thank the other developers of the \hmmer software package for their efforts.
 
 \homot was implemented using the Rust \url{www.rustup.rs} and Dart \url{dart.dev} programming languages,  and the Flutter \url{flutter.dev} GUI toolkit. We would like to thank everyone who has contributed to these tools and to making them available for public use.
 
-\homot depends on a number of open-source packages for the Flutter {GUI} development environment, including 
+\homot depends on a number of publicly-available packages for the Flutter {GUI} development environment and Dart language, including 
 \begin{itemize}
+  \item{csv \url{https://pub.dev/packages/csv}}
   \item{fastforge \url{https://fastforge.dev/}}
   \item{file\_selector \url{https://pub.dev/packages/file\_selector}}
   \item{flutter\_rust\_bridge \url{https://pub.dev/packages/flutter\_rust\_bridge}}
   \item{go\_router \url{https://pub.dev/packages/go\_router}}
   \item{inno\_bundle \url{https://pub.dev/packages/inno\_bundle}}
   \item{input\_quantity \url{https://pub.dev/packages/input\_quantity}}
+  \item{material\_ui \url{https://pub.dev/packages/material_ui}}
   \item{matrix4\_transform \url{https://pub.dev/packages/matrix4\_transform}}
   \item{osler\_icons \url{https://pub.dev/packages/osler\_icons}}
+  \item{path \url{https://api.flutter.dev/flutter/package-path_path/}}
   \item{patterns\_canvas \url{https://pub.dev/packages/patterns\_canvas}}
   \item{provider \url{https://pub.dev/packages/provider}}
   \item{scrollable\_positioned\_list \url{https://pub.dev/packages/scrollable\_positioned\_list}}
   \item{shared\_preferences \url{https://pub.dev/packages/shared\_preferences}}
   \item{system\_fonts \url{https://pub.dev/packages/system\_fonts}}
+  \item{vector\_math \url{https://pub.dev/packages/vector_math}}
 \end{itemize}
 
 The licenses button on \homot's "About" screen provides more detail about the Flutter packages \homot depends on and the licenses under which they are used.

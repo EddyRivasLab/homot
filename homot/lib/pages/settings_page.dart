@@ -35,7 +35,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     final myProvider = Provider.of<HSettings>(context, listen: false);
-    // Fill the e-value fields once here rather than in build(): setting a
+    // Fill the E-value fields once here rather than in build(): setting a
     // controller's text on every rebuild discards whatever the user is typing.
     // Only these fields change the values, and their handlers reset the text
     // themselves when the input is rejected.
@@ -128,7 +128,7 @@ class _SettingsPageState extends State<SettingsPage> {
   // Kept in the state (not created in build) so it survives rebuilds and is disposed
   final ScrollController mainScrollController = ScrollController();
 
-  // After an e-value bound changes, warn that min > max hides every hit, or
+  // After an E-value bound changes, warn that min > max hides every hit, or
   // else that the data must be reloaded (the same choice the fields'
   // onFieldSubmitted handlers make).
   void _warnAfterEvalChange(double min, double max) {

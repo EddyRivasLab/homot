@@ -343,7 +343,7 @@ class MainNavBar extends StatelessWidget {
                       (whereAmI != WhichPage.allevalue) &&
                       searchdata.resultsLoaded,
                   tooltip: "",
-                  label: 'All Hits by e-value',
+                  label: 'All Hits by E-value',
                 ),
                 NavigationDestination(
                   icon: Icon(
@@ -373,7 +373,7 @@ class MainNavBar extends StatelessWidget {
                       (whereAmI != WhichPage.subtreeevalue) &&
                       searchdata.selectedBy != SelectedBy.none,
                   tooltip: "",
-                  label: 'Selected hits by e-value',
+                  label: 'Selected hits by E-value',
                 ),
                 NavigationDestination(
                   icon: Icon(

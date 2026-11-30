@@ -5,8 +5,8 @@
  * MainPage -- select the annotation database and hit files to view
  * SettingsPage -- configure the application
  * GraphPage -- display the taxonomy graph
- * AllStructurePage / AllEvaluePage -- all hits, by domain structure or e-value
- * SubtreeStructurePage / SubtreeEvaluePage -- selected hits, by domain structure or e-value
+ * AllStructurePage / AllEvaluePage -- all hits, by domain structure or E-value
+ * SubtreeStructurePage / SubtreeEvaluePage -- selected hits, by domain structure or E-value
  * SequencePage -- details for a single sequence
  *
 NPC: 8/19/25 [The Cushy Office]

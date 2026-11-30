@@ -1435,7 +1435,7 @@ class FileData with ChangeNotifier {
         );
         break;
       case "/sequence":
-        outData = [
+        outData = [_header()] + [
           _exportSequence(
             searchdata.hits[searchdata.selectedHit.toInt()],
             pfamNames,
@@ -1460,11 +1460,11 @@ class FileData with ChangeNotifier {
   List<String> _header() {
     return [
       "Format:",
-      "SeqEvalue",
+      "Sequence E-value",
       "HitName",
-      "(QueryName, QueryStart, QueryEnd)*",
+      "(QueryName, E-value, QueryStart, QueryEnd)*",
       "ANNOTATIONS:",
-      "(Name, Evalue, Start, End)*",
+      "(Name, E=value, Start, End)*",
     ];
   }
 
@@ -1644,6 +1644,7 @@ class FileData with ChangeNotifier {
     for (var query in hit.queries) {
       outString += [
         query.name,
+        query.domEvalue.toStringAsExponential(2),
         query.seqStart.toString(),
         query.seqEnd.toString(),
       ];

@@ -100,6 +100,9 @@ class _MainPageState extends State<MainPage> {
                 ),
                 Center(
                   child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.surface,
+                    ) ,
                     onPressed:
                         !filedata.loading &&
                                 filedata.annFileSet &&
