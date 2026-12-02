@@ -4,7 +4,6 @@ use std::io::prelude::*;
 use glob::glob;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::{Instant};
 use clap::{Parser};
 use std::fs::exists;
 use fjall::{Config, PersistMode, PartitionCreateOptions};
@@ -17,8 +16,8 @@ use create_annotations::DomainInfo;
 use create_annotations::AnnotatedSequence;
 use create_annotations::Dmap;
 */
-fn parse_domtblout(domtblout: PathBuf, clan_map:&HashMap<String, (u16, u16, String)>, domains:&mut HashMap<String, Vec<Domain>>){
-    let fp = match File::open(&domtblout){
+fn parse_domtblout(domtblout: PathBuf, clan_map:&mut HashMap<String, (u16, u16, String)>, domains:&mut HashMap<String, Vec<Domain>>){
+   let fp = match File::open(&domtblout){
         Err(why) => panic!("Couldn't open {} for reading: {}", domtblout.display(), why),
         Ok(file) => file,
     };
@@ -38,10 +37,27 @@ fn parse_domtblout(domtblout: PathBuf, clan_map:&HashMap<String, (u16, u16, Stri
             let sequence = fields[0].to_string();
             let dname = fields[3];
             let (did, cid, _) = match clan_map.get(dname){
-                Some(vals) => vals,
+          
+                Some(vals) => {
+                    vals
+                }
                 None => {
-                    eprintln!("Domain {} not found in clan map", dname);
-                    std::process::exit(1)
+                    // need to create a new domain id #. This is slow, but will work as long
+                    // as the clan map doesn't use all possible u16 values
+                    // Fortunately, creating an annotations database doesn't have to be that fast, so this is acceptable.
+                    let mut new_id:u16 = 0xFFFF;
+                    for i in 0..0xFFFF{
+                        if !clan_map.values().any(|(d, _, _)| *d == i){
+                            clan_map.insert(dname.to_string(), (i, 0xFFFF, "No Clan".to_string()));
+                            new_id = i;
+                            break;
+                        }
+                    }
+                    if new_id == 0xFFFF{
+                        panic!("Ran out of domain IDs while parsing domtblout files.  This indicates that there are more than 65535 domains, which is not supported by the current implementation.");
+                    }
+                    &(new_id as u16, 0xFFFF as u16, "No Clan".to_string())
+                    
                 }
             };
             let eval:f32 = fields[12].parse().expect("Error converting e-value to number");
@@ -205,11 +221,12 @@ fn main() {
         clanfile = PathBuf::from(format!("{}Pfam-A.clans.tsv", cli.pfamdir));
         hmmfile = PathBuf::from(format!("{}Pfam-A.hmm", cli.pfamdir));
     }
+    let clanfile_found: bool;
     match exists(&clanfile){
-        Err(why)=> {eprintln!("Error trying to locate clan file {}.  Error was {}", clanfile.display(), why);
-            std::process::exit(1);
+        Err(why)=> {eprintln!("Error trying to determine if clan file {} exists, error was {}.", clanfile.display(), why);
+            clanfile_found = false;
         },
-        Ok(_) => {},
+        Ok(val) => {clanfile_found = val;},
     }
     match exists(&hmmfile){
         Err(why)=> {eprintln!("Error trying to locate HMM file {}.  Error was {}", hmmfile.display(), why);
@@ -234,36 +251,48 @@ fn main() {
         merge_dmp = PathBuf::from(format!("{}merged.dmp", cli.ncbidir));
         deleted_dmp = PathBuf::from(format!("{}delnodes.dmp", cli.ncbidir));
     }
+    let names_dmp_found: bool;
+    let nodes_dmp_found: bool;
+    let merge_dmp_found: bool;
+    let deleted_dmp_found: bool;
+
     match exists(&names_dmp){
         Err(why)=> {eprintln!("Error trying to locate names.dmp file {}.  Error was {}", names_dmp.display(), why);
             std::process::exit(1);
         },
-        Ok(_) => {},
+        Ok(val) => {names_dmp_found = val;},
     }
 
     match exists(&nodes_dmp){
         Err(why)=> {eprintln!("Error trying to locate nodes.dmp file {}.  Error was {}", nodes_dmp.display(), why);
             std::process::exit(1);
         },
-        Ok(_) => {},
+        Ok(val) => {nodes_dmp_found = val;},
     }
     match exists(&merge_dmp){
         Err(why)=> {eprintln!("Error trying to locate merged.dmp file {}.  Error was {}", merge_dmp.display(), why);
             std::process::exit(1);
         },
-        Ok(_) => {},
+        Ok(val) => {merge_dmp_found = val;
+        },
     }   
     match exists(&deleted_dmp){
         Err(why)=> {eprintln!("Error trying to locate deleted.dmp file {}.  Error was {}", deleted_dmp.display(), why);
             std::process::exit(1);
         },
-        Ok(_) => {},
+        Ok(val) => {deleted_dmp_found = val;},
     }   
 
-    let now = Instant::now();
     // first, create a hashmap mapping domain names to IDs and clans 
-    let clan_map:HashMap<String, (u16, u16, String)> = parse_clanfile(Into::into(clanfile));
-    println!("{}ms to parse clan map", now.elapsed().as_millis());
+
+    let mut clan_map:HashMap<String, (u16, u16, String)> = match clanfile_found{
+        true => parse_clanfile(Into::into(&clanfile)),
+        false => HashMap::new(),
+    };
+    if clan_map.len() == 0{ // We've already complained if there was no clanfile,
+    // so only complain if there was one that had no parseable data
+        eprintln!("No clan information was found in clan file {}.  The annotations database will not contain any information about relationships between domains or other features.", clanfile.display());
+    }
     let domain_info: HashMap<String, DomainInfo> = parse_hmmfile(Into::into(hmmfile));
     let mut dname = cli.domtbldir.clone();
     // Create pattern to match all domtblout files in domtbldir
@@ -273,33 +302,34 @@ fn main() {
     else{
         dname.push_str("/*.domtblout");
     }
-    println!("Looking for domtblout files in {}", dname);
-    let now:Instant = Instant::now();
-    let merge_map: HashMap<i64, i64> = read_merged_dmp(Into::into(merge_dmp));
-   println!("{}ms to create merge map", now.elapsed().as_millis());
 
-    let now:Instant = Instant::now();
-    let deleted_map: HashMap<i64, i64> = read_deleted(Into::into(deleted_dmp));
-    println!("{}ms to create deleted map", now.elapsed().as_millis());
+    let merge_map: HashMap<i64, i64> = match merge_dmp_found{
+        true => read_merged_dmp(Into::into(merge_dmp)),
+        false => HashMap::new(),
+    };
+
+    let deleted_map: HashMap<i64, i64> = match deleted_dmp_found{
+        true => read_deleted(Into::into(deleted_dmp)),
+        false => HashMap::new(),
+    };
     
     let mut domains:HashMap<String, Vec<Domain>> = HashMap::new();
     let mut dfiles = Vec::new();
-    //println!("{}ms to parse HMM file and taxid map", now.elapsed().as_millis());
 
-    let now = Instant::now();
-    let name_map: HashMap<i64, String> = read_names_dmp(Into::into(names_dmp));
-    println!("{}ms to parse names.dmp", now.elapsed().as_millis());
+    let name_map: HashMap<i64, String> = match names_dmp_found{
+        true => read_names_dmp(Into::into(names_dmp)),
+        false => HashMap::new(),
+    };
     
-    let mut now = Instant::now();   
-    let full_graph:HashMap<i64, Node> = read_nodes_dmp(Into::into(nodes_dmp), &name_map);
-    println!("{}ms to parse nodes.dmp", now.elapsed().as_millis());
+    let full_graph:HashMap<i64, Node> = match nodes_dmp_found{
+        true => read_nodes_dmp(Into::into(nodes_dmp), &name_map),
+        false => HashMap::new(),
+    };
 
 
     let node_graph: HashMap<i64, Node>;
     if !cli.no_compress{
-        now = Instant::now();
         (node_graph, substitutions) = compress_taxonomy(full_graph);
-        println!("{}ms to compress taxonomy", now.elapsed().as_millis());
     }
     else{
         node_graph = full_graph;
@@ -316,17 +346,13 @@ fn main() {
     
             }
     }
-    now = Instant::now();
     for dfile in dfiles{
-       parse_domtblout(dfile, &clan_map, &mut domains);
+       	parse_domtblout(dfile, &mut clan_map, &mut domains);
     }
     
-    println!("{}ms to parse domtblouts", now.elapsed().as_millis());
-    now = Instant::now();
 
     write_annotated_db(domains, &clan_map, &domain_info, cli.seqfile.into(), &merge_map, &deleted_map, &node_graph, &substitutions, cli.outfile);
     //Write the results to a database
-    println!("{}ms to write annotated DB", now.elapsed().as_millis());
     }
 
 
@@ -354,7 +380,6 @@ fn handle_overlaps(mut sequence:AnnotatedSequence)->AnnotatedSequence{
    //let mut found_overlap = false;
    for domain in &sequence.domains{
 
-        //println!("Considering candidate domain {} {}-{} evalue {}", candidate.domain, candidate.alifrom, candidate.alito, candidate.eval);
         let mut overlaps = false;
         let mut found_non_clan_overlap = false;
         let mut candidate = domain.clone(); // make a copy so we can modify/add to list
@@ -365,26 +390,18 @@ fn handle_overlaps(mut sequence:AnnotatedSequence)->AnnotatedSequence{
                 // fdomain overlaps an existing domain
                 if domain.clan != 0xffff && domain.clan != existing.clan{
                     found_non_clan_overlap = true; // domain must go in structure because it has a non-clan overlap
-                   // println!("Found non-clan overlap between {} {} {}-{} and {} {} {}-{}", domain.domain, domain.clan, domain.alifrom, domain.alito, 
-                   // existing.domain, existing.clan, existing.alifrom, existing.alito);
                    // found_overlap = true;
                         break; // stop looking, we know we need this domain
                 }
 
                 if domain.alito >= existing.alifrom && domain.alito <= saturating_add(existing.alifrom, overlap_width){
                     // small overlap with start of existing domain
-                   /* println!("Shrinking domain {} {} from {}-{} to {}-{} due to small overlap with {} {} {}-{}", 
-                    domain.domain, domain.clan, domain.alifrom, domain.alito, domain.alifrom, saturating_sub(existing.alifrom, 1), 
-                    existing.domain, existing.clan, existing.alifrom, existing.alito); */
                     if candidate.alito > saturating_sub(existing.alifrom, 1){
                         candidate.alito = saturating_sub(existing.alifrom, 1);
                     }
                     small_overlap = true;
                 }
                 if candidate.alifrom <= existing.alito && candidate.alifrom >= saturating_sub(existing.alito, overlap_width){
-                    /*println!("Shrinking domain {} {} from {}-{} to {}-{} due to small overlap with {} {} {}-{}", 
-                    domain.domain, domain.clan, domain.alifrom, domain.alito, saturating_add(existing.alito, 1), domain.alito, 
-                    existing.domain, existing.clan, existing.alifrom, existing.alito);*/
                     if candidate.alifrom < saturating_add(existing.alito, 1){
                         candidate.alifrom = saturating_add(existing.alito, 1);
                     }
@@ -392,9 +409,6 @@ fn handle_overlaps(mut sequence:AnnotatedSequence)->AnnotatedSequence{
                 }
                 if !small_overlap{
                     // large overlap, so reject the domain
-                   /* println!("Rejecting domain {} {} {}-{} due to large overlap with {} {} {}-{}", 
-                    domain.domain, domain.clan, domain.alifrom, domain.alito, 
-                    existing.domain, existing.clan, existing.alifrom, existing.alito);*/
                     overlaps = true;
                     break; // stop looking, we know we can't add this domain
                 }
@@ -411,23 +425,12 @@ fn handle_overlaps(mut sequence:AnnotatedSequence)->AnnotatedSequence{
             }
         }
     }
- 
- 
-  /*if found_overlap{
-      print!("Found overlaps in sequence {}:\n", sequence.name);
-      print!("full domains: ");
-      print_domainlist(&sequence.domains);
-      print!("structure domains: ");
-      print_domainlist(&sequence.structure_domains);
-      print!("\n");
-   } */
-
-  
+   
    sequence
 }
 
 pub fn write_annotated_db(domains: HashMap<String, Vec<Domain>>, clan_map: &HashMap<String, (u16, u16, String)>, 
-    domain_info: &HashMap<String, DomainInfo>, seqfile: PathBuf, merged_map: &HashMap<i64, i64>, deleted_map: &HashMap<i64, i64>,
+    domain_info: &HashMap<String, DomainInfo>, seqfile: PathBuf, merged_map: &HashMap<i64, i64>, _deleted_map: &HashMap<i64, i64>,
     node_graph: &HashMap<i64, Node>, substitutions: &HashMap<i64, i64>, ofile: String){
     let fp = match File::open(&seqfile){
         Err(why) => panic!("Couldn't open {} for reading: {}", seqfile.display(), why),
@@ -502,7 +505,7 @@ pub fn write_annotated_db(domains: HashMap<String, Vec<Domain>>, clan_map: &Hash
     for result in reader.records(){ // iterate through the records in the sequence file
         // adding their annotation if any
         let sequence = result.expect("Error reading fasta sequence file");
-       // println!("{:?}", sequence.desc());
+
         let annotations  = match domains.get(sequence.id()){
             Some(vals) => (*vals).clone(),
             None => Vec::new(), //Not all sequences will have domains, so handle this
@@ -532,33 +535,25 @@ pub fn write_annotated_db(domains: HashMap<String, Vec<Domain>>, clan_map: &Hash
                 let string_taxid = field.split("=").nth(1).unwrap();
                // let string_taxid = pieces.nth(1).unwrap();
                 taxid = string_taxid.parse::<i64>().unwrap();
+                println!("Found taxid {} for accession {}, description was {:?}", taxid, accession, sequence.desc());
             }
         }
 
         if taxid == -1{
             println!("failed to find taxid for accession {}, description was {:?}", accession, sequence.desc());
         }
-        /*let mut taxid = match tax_map.get(&accession){
-            Some(t) => *t as i64,
-            None => {
-                eprintln!("Warning: No taxid found for accession {}, setting to -1", accession);
-                -1 as i64
-            }
-        };*/
+
         if let Some(mergedid) = merged_map.get(&taxid){
             // taxid has been merged into another
             taxid = *mergedid;
+          //  println!("Taxid {} has been merged into {}, remapping to new taxid", accession, taxid);
         }
         if let Some(newid) = substitutions.get(&taxid){
             taxid = *newid; // remap to new taxid if needed
+         //   println!("Taxid {} has been remapped to {}, remapping to new taxid", accession, taxid);
         }
         if !node_graph.contains_key(&taxid){
-            if deleted_map.contains_key(&taxid){
-                eprintln!("Warning: taxid {} for accession {} has been deleted from taxonomy, setting it to root", taxid, accession);
-            }
-            else{
-                println!("Failed to find taxid {} in graph, setting it to root", taxid);
-            }
+           // println!("Taxid {} not found in taxonomy, remapping to root taxid 1", taxid);
             taxid = 1; // set to root if not found
         }
         let mut annotated = AnnotatedSequence{

@@ -429,6 +429,9 @@ pub fn compress_taxonomy(full_tree: HashMap<i64, Node>) -> (HashMap<i64, Node>, 
     let mut compressed:i64 = 0;
     let mut old_to_new: HashMap<i64, i64> = HashMap::new(); // map from old taxid to new taxid (if compressed out)
 
+    if full_tree.len() == 0{
+        return (compressed_tree, old_to_new);
+    }
     let mut root = full_tree.get(&1).unwrap().clone();
     if root.name == "Orthagio p. Whackitude"{ // This is stupid, but should silence compiler warnings about never reading the name field.
         print!("really wierd taxon name found")
