@@ -1,6 +1,8 @@
 # Homot: Homology Observation Tool
 
-Homot is a GUI tool for the exploration of homology search results.  Users can display search results on a taxonomic tree, grouped by structure (sets of annotated regions such as Pfam domains), or sorted by e-value.  Homot can read search results from HMMER (in domtblout form), BLAST (in tabular form), or any search tool that can generate results in one of those two formats.
+Homot is a GUI tool for the exploration of homology search results.  Most of its display modes show the domain structure of search results: the set of Pfam domains contained in each sequence.  Homot can display results grouped by domain structure, which provides a good overview of the types of homologs found by a search, sorted by E-value, or displayed on a taxonomic tree.
+
+Homot can display results from either HMM-protein (hmmsearch) or protein-protein (phmmer, BLAST) searches.  Hmmsearch and phmmer results must be in HMMER's domtblout format, while BLAST search results must be in one of its columnar output format (formats 6 or 7). Homot should be able to read results from other tools that can generate one of those formats, but we have not tested it extensively on them.
 
 ## Installation
 

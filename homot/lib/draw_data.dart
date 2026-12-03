@@ -81,7 +81,7 @@ String domainLabel(
     textDirection: TextDirection.ltr,
   );
   testPainter.text = TextSpan(
-    text: "Domains\nStructure\nQuery\nHomology\nSequence ",
+    text: "Domains\nStructure \nQuery\nHit\nSequence ",
     style: textTheme.bodyMedium,
   );
 
@@ -412,8 +412,8 @@ const TextHeightBehavior _legendHeightBehavior = TextHeightBehavior(
 );
 
 String _structureLegend(bool allDomains) =>
-    allDomains ? "Sequence\nDomains" : "Domain\nStructure";
-const String _queryLegend = "Query\nHomology";
+    allDomains ? "Sequence\nDomains" : "Domain\nStructure ";
+const String _queryLegend = "Query\nHit";
 
 double _legendHeight(TextTheme textTheme, String text) {
   final painter = TextPainter(
