@@ -1069,11 +1069,37 @@ fn build_graph_from_hits(hits: &mut Vec<Hit>, graph_db: &PartitionHandle)-> Resu
                 ret_graph.insert(node.taxid, node); // Put the root node of the taxonomy in the graph
             }
             else{
-                return Err("Could not build taxonomy graph.  No hits had taxids that were found in the taxonomy, and could not find the root nod of the taxonomy".to_string());
+                let fake_root = Node{
+                    taxid: 1,
+                    parent: 1,
+                    ranknum: 0,
+                    rank: "root".to_string(),
+                    name: "root".to_string(),
+                    children: Vec::new(),
+                    hits: Vec::new(),
+                    hits_below: 0,
+                    my_arc_start: 0.0,
+                    my_arc_end: 0.0,
+                };
+                ret_graph.insert(fake_root.taxid, fake_root);
+                root = 1;
             }
         }
         else{
-            return Err("Could not build taxonomy graph.  No hits had taxids that were found in the taxonomy, and could not find the root nod of the taxonomy".to_string());
+            let fake_root = Node{
+                taxid: 1,
+                parent: 1,
+                ranknum: 0,
+                rank: "root".to_string(),
+                name: "root".to_string(),
+                children: Vec::new(),
+                hits: Vec::new(),
+                hits_below: 0,
+                my_arc_start: 0.0,
+                my_arc_end: 0.0,
+            };
+            ret_graph.insert(fake_root.taxid, fake_root);
+            root = 1;
         }
     }
     // go back over the hits and set the taxids of any nodes that we didn't have taxids for to be the root of the graph
@@ -1350,7 +1376,7 @@ fn db_domains_to_domains(db_domains: &[DbDomain], domain_map: &HashMap<u32, Dmap
                 // Only placeholder_sequence's domain means the sequence itself is missing;
                 // any other unknown ID is a real annotation the domain table lacks.
                 name: if db_domain.domain == PLACEHOLDER_DOMAIN_ID {
-                    "Sequence not in annotation database".to_string()
+                    "Sequence not in annotation database1".to_string()
                 } else {
                     format!("Unknown domain (ID {})", db_domain.domain)
                 },
@@ -1460,7 +1486,7 @@ mod tests {
         assert_eq!(hit.sequence.len(), length as usize);
         for domains in [&hit.domains, &hit.structure_domains] {
             assert_eq!(domains.len(), 1);
-            assert_eq!(domains[0].name, "Sequence not in annotation database");
+            assert_eq!(domains[0].name, "Sequence not in annotation database2");
             assert_eq!((domains[0].seq_start, domains[0].seq_end), (1, length));
             assert_eq!(domains[0].dom_evalue, f64::MAX);
         }

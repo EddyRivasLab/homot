@@ -102,7 +102,7 @@ class _MainPageState extends State<MainPage> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Theme.of(context).colorScheme.surface,
-                    ) ,
+                    ),
                     onPressed:
                         !filedata.loading &&
                                 filedata.annFileSet &&
@@ -251,7 +251,15 @@ class _MainPageState extends State<MainPage> {
                                         children: [
                                           Text(message2),
                                           ElevatedButton(
-                                            child: Text("Close"),
+                                            child: Text(
+                                              "Close",
+                                              style: TextStyle(
+                                                color:
+                                                    Theme.of(
+                                                      context,
+                                                    ).colorScheme.onSurface,
+                                              ),
+                                            ),
                                             onPressed: () {
                                               messenger.hideCurrentSnackBar();
                                             },
