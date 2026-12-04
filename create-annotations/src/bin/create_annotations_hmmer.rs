@@ -16,7 +16,11 @@ use create_annotations::DomainInfo;
 use create_annotations::AnnotatedSequence;
 use create_annotations::Dmap;
 */
-fn parse_domtblout(domtblout: PathBuf, clan_map:&mut HashMap<String, (u16, u16, String)>, domains:&mut HashMap<String, Vec<Domain>>){
+
+const MAX_DOMAIN_ID: u32 = 0xFFFFFFFF;
+const MAX_CLAN_ID: u32 = 0xFFFFFFFF;
+
+fn parse_domtblout(domtblout: PathBuf, clan_map:&mut HashMap<String, (u32, u32, String)>, domains:&mut HashMap<String, Vec<Domain>>){
    let fp = match File::open(&domtblout){
         Err(why) => panic!("Couldn't open {} for reading: {}", domtblout.display(), why),
         Ok(file) => file,
@@ -43,20 +47,20 @@ fn parse_domtblout(domtblout: PathBuf, clan_map:&mut HashMap<String, (u16, u16, 
                 }
                 None => {
                     // need to create a new domain id #. This is slow, but will work as long
-                    // as the clan map doesn't use all possible u16 values
+                    // as the clan map doesn't use all possible u32 values
                     // Fortunately, creating an annotations database doesn't have to be that fast, so this is acceptable.
-                    let mut new_id:u16 = 0xFFFF;
-                    for i in 0..0xFFFF{
+                    let mut new_id:u32 = MAX_DOMAIN_ID;
+                    for i in 0..MAX_DOMAIN_ID{
                         if !clan_map.values().any(|(d, _, _)| *d == i){
-                            clan_map.insert(dname.to_string(), (i, 0xFFFF, "No Clan".to_string()));
+                            clan_map.insert(dname.to_string(), (i, MAX_CLAN_ID, "No Clan".to_string()));
                             new_id = i;
                             break;
                         }
                     }
-                    if new_id == 0xFFFF{
-                        panic!("Ran out of domain IDs while parsing domtblout files.  This indicates that there are more than 65535 domains, which is not supported by the current implementation.");
+                    if new_id == MAX_DOMAIN_ID{
+                        panic!("Ran out of domain IDs while parsing domtblout files.  This indicates that there are more than 4294967295 domains, which is not supported by the current implementation.");
                     }
-                    &(new_id as u16, 0xFFFF as u16, "No Clan".to_string())
+                    &(new_id as u32, MAX_CLAN_ID as u32, "No Clan".to_string())
                     
                 }
             };
@@ -98,28 +102,29 @@ fn parse_domtblout(domtblout: PathBuf, clan_map:&mut HashMap<String, (u16, u16, 
 
 
 
-fn parse_clanfile(clanfile: PathBuf) -> HashMap<String, (u16, u16, String)>{
+
+fn parse_clanfile(clanfile: PathBuf) -> HashMap<String, (u32, u32, String)>{
     let fp = match File::open(&clanfile){
         Err(why) => panic!("Couldn't open {} for reading: {}", clanfile.display(), why),
         Ok(file) => file,
     };
     let freader = BufReader::new(fp);
-    let mut clan_map:HashMap<String, (u16, u16, String)> = HashMap::new();
+    let mut clan_map:HashMap<String, (u32, u32, String)> = HashMap::new();
     for family_result in freader.lines(){
         let fam = match family_result{
             Err(why) => panic!("Error reading line from {}: {}", clanfile.display(), why),
             Ok(h) => h,
         };
         let fields: Vec<&str> = fam.split('\t').collect();
-        let fam_id:u16 = (&fields[0])[2..].parse().expect("Error converting family ID to number");
-        let clan_id:u16;
+        let fam_id:u32 = (&fields[0])[2..].parse().expect("Error converting family ID to number");
+        let clan_id:u32;
 	let clan_name:String;
         if fields[1].len() > 1{
             clan_id= (&fields[1])[2..].parse().expect("Error converting clan ID to number");
 	    clan_name = fields[2].to_string();
         }
         else{
-            clan_id = 0xFFFF;
+            clan_id = MAX_CLAN_ID;
 	    clan_name = "No Clan".to_string();
         }
         clan_map.insert(
@@ -285,7 +290,7 @@ fn main() {
 
     // first, create a hashmap mapping domain names to IDs and clans 
 
-    let mut clan_map:HashMap<String, (u16, u16, String)> = match clanfile_found{
+    let mut clan_map:HashMap<String, (u32, u32, String)> = match clanfile_found{
         true => parse_clanfile(Into::into(&clanfile)),
         false => HashMap::new(),
     };
@@ -388,7 +393,7 @@ fn handle_overlaps(mut sequence:AnnotatedSequence)->AnnotatedSequence{
             // and big with others.
             if (domain.alifrom <= existing.alito) && (domain.alito >= existing.alifrom){
                 // fdomain overlaps an existing domain
-                if domain.clan != 0xffff && domain.clan != existing.clan{
+                if domain.clan != MAX_CLAN_ID && domain.clan != existing.clan{
                     found_non_clan_overlap = true; // domain must go in structure because it has a non-clan overlap
                    // found_overlap = true;
                         break; // stop looking, we know we need this domain
@@ -429,7 +434,7 @@ fn handle_overlaps(mut sequence:AnnotatedSequence)->AnnotatedSequence{
    sequence
 }
 
-pub fn write_annotated_db(domains: HashMap<String, Vec<Domain>>, clan_map: &HashMap<String, (u16, u16, String)>, 
+pub fn write_annotated_db(domains: HashMap<String, Vec<Domain>>, clan_map: &HashMap<String, (u32, u32, String)>, 
     domain_info: &HashMap<String, DomainInfo>, seqfile: PathBuf, merged_map: &HashMap<i64, i64>, _deleted_map: &HashMap<i64, i64>,
     node_graph: &HashMap<i64, Node>, substitutions: &HashMap<i64, i64>, ofile: String){
     let fp = match File::open(&seqfile){
@@ -469,7 +474,7 @@ pub fn write_annotated_db(domains: HashMap<String, Vec<Domain>>, clan_map: &Hash
     
     for key in clan_map.keys(){
         let (did, _, cname) = clan_map.get(key).expect("Couldn't find key we know exists in clan map.");
-	let dinfo = domain_info.get(key).expect("Couldn't find key we know exists in domain information.");
+	let dinfo = domain_info.get(key).expect(format!("Couldn't find key we know exists in domain information: {}", key).as_str());
         let foo:Dmap = Dmap{
             domain: *did as u32,
             name: key.clone(),
@@ -535,7 +540,6 @@ pub fn write_annotated_db(domains: HashMap<String, Vec<Domain>>, clan_map: &Hash
                 let string_taxid = field.split("=").nth(1).unwrap();
                // let string_taxid = pieces.nth(1).unwrap();
                 taxid = string_taxid.parse::<i64>().unwrap();
-                println!("Found taxid {} for accession {}, description was {:?}", taxid, accession, sequence.desc());
             }
         }
 
