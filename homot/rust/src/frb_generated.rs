@@ -131,7 +131,7 @@ fn wire__crate__api__graph__fetch_graph_impl(
             let api_eval_min = <f64>::sse_decode(&mut deserializer);
             let api_dom_eval_max = <f64>::sse_decode(&mut deserializer);
             let api_dom_eval_min = <f64>::sse_decode(&mut deserializer);
-            let api_fileType = <crate::api::graph::DataFileType>::sse_decode(&mut deserializer);
+            let api_file_type = <crate::api::graph::DataFileType>::sse_decode(&mut deserializer);
             let api_interpro_show_superfamily = <bool>::sse_decode(&mut deserializer);
             let api_interpro_show_family = <bool>::sse_decode(&mut deserializer);
             let api_interpro_show_domain = <bool>::sse_decode(&mut deserializer);
@@ -149,7 +149,7 @@ fn wire__crate__api__graph__fetch_graph_impl(
                         api_eval_min,
                         api_dom_eval_max,
                         api_dom_eval_min,
-                        api_fileType,
+                        api_file_type,
                         api_interpro_show_superfamily,
                         api_interpro_show_family,
                         api_interpro_show_domain,

@@ -109,7 +109,7 @@ impl From<&UserValue> for IEntryType{
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Domain{
     pub domain: u32,  //numeric ID of the domain
-    pub clan: u32, // numeric ID of the clan, FFFF if none 
+    pub clan: u32, // numeric ID of the clan, 0xFFFFFFFF if none
     pub alifrom: u32, // Start of the hit to the domain
     pub alito: u32,  // End of the hit to the domain
     pub hmmfrom: u32, // Start of the HMM match

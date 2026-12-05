@@ -12,9 +12,11 @@ use std::sync::{Arc, Mutex};
 use std::f64::MAX;
 
 const UNKNOWN_TAXID:i64 = -1;
+
 // Domain ID of the placeholder domain given to sequences missing from the annotation
 // database (see placeholder_sequence).  Never a real domain's ID.
 const PLACEHOLDER_DOMAIN_ID: u32 = 0xffffffff;
+const PLACEHOLDER_CLAN_ID: u32 = 0xffffffff;
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Dmap{
     pub domain: u32,
@@ -256,7 +258,7 @@ impl From<&UserValue> for SearchResults{
 #[derive(Serialize, Deserialize, Clone)]
 struct DbDomain{
     domain: u32,  //numeric ID of the domain
-    clan: u32, // numeric ID of the clan, FFFF if none 
+    clan: u32, // numeric ID of the clan, 0xFFFFFFFF if none
     alifrom: u32, // Start of the hit to the domain
     alito: u32,  // End of the hit to the domain
     hmmfrom: u32, // Start of the hit to the HMM
@@ -1321,7 +1323,7 @@ pub fn collect_hits(root: &i64, graph: &HashMap<i64, Node>, hits: &mut Vec<i64>)
 fn placeholder_sequence(name: &str, length: u32) -> AnnotatedSequence {
     let domain = DbDomain {
         domain: PLACEHOLDER_DOMAIN_ID,
-        clan: 0xffff,
+        clan: PLACEHOLDER_CLAN_ID,
         alifrom: 1,
         alito: length,
         hmmfrom: 1,
@@ -1372,11 +1374,11 @@ fn db_domains_to_domains(db_domains: &[DbDomain], domain_map: &HashMap<u32, Dmap
     db_domains.iter().map(|db_domain| {
         let ddata = match domain_map.get(&db_domain.domain) {
             None => Dmap{
-                domain: 0xffff,
+                domain: PLACEHOLDER_DOMAIN_ID,
                 // Only placeholder_sequence's domain means the sequence itself is missing;
                 // any other unknown ID is a real annotation the domain table lacks.
                 name: if db_domain.domain == PLACEHOLDER_DOMAIN_ID {
-                    "Sequence not in annotation database1".to_string()
+                    "Sequence not in annotation database".to_string()
                 } else {
                     format!("Unknown domain (ID {})", db_domain.domain)
                 },
@@ -1486,7 +1488,7 @@ mod tests {
         assert_eq!(hit.sequence.len(), length as usize);
         for domains in [&hit.domains, &hit.structure_domains] {
             assert_eq!(domains.len(), 1);
-            assert_eq!(domains[0].name, "Sequence not in annotation database2");
+            assert_eq!(domains[0].name, "Sequence not in annotation database");
             assert_eq!((domains[0].seq_start, domains[0].seq_end), (1, length));
             assert_eq!(domains[0].dom_evalue, f64::MAX);
         }
@@ -1523,7 +1525,7 @@ mod tests {
     // from the domain table is labelled as an unknown domain.
     #[test]
     fn unknown_domain_id_is_not_labelled_as_missing_sequence() {
-        let db_domain = |domain| DbDomain { domain, clan: 0xffff, alifrom: 1, alito: 10, hmmfrom: 1,
+        let db_domain = |domain| DbDomain { domain, clan: PLACEHOLDER_CLAN_ID, alifrom: 1, alito: 10, hmmfrom: 1,
             hmmto: 10, eval: 1e-5, full_match_start: true, full_match_end: true };
         let domains = db_domains_to_domains(&[db_domain(PLACEHOLDER_DOMAIN_ID), db_domain(42)], &HashMap::new());
         assert_eq!(domains[0].name, "Sequence not in annotation database");
