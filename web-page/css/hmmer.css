@@ -66,8 +66,8 @@ h3 { font-size: 1.1rem; margin: 1.75rem 0 0.4rem; }
 
 main > h2:first-child { margin-top: 0; }
 
-p, ul, pre, table { margin: 0 0 1rem; }
-p, ul { max-width: 42rem; }   /* keeps lines of text to a readable length */
+p, ul, li, pre, table { margin: 0 0 1rem; }
+p, ul, li { max-width: 42rem; }   /* keeps lines of text to a readable length */
 ul { padding-left: 1.25rem; }
 li { margin-bottom: 0.35rem; }
 

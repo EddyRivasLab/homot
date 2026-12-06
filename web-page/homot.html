@@ -1,117 +1,154 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Homot</title>
-<link rel="stylesheet" href="css/hmmer.css?v=2">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homot</title>
+  <link rel="stylesheet" href="css/hmmer.css?v=2">
 </head>
+
 <body>
 
-<!-- The header is the same on every page. aria-current marks the page you're on. -->
-<header>
-  <a><img src="icon_1024.png" alt=""> Homot</a>
-</header>
+  <!-- The header is the same on every page. aria-current marks the page you're on. -->
+  <header>
+    <a><img src="icon_1024.png" alt=""> Homot</a>
+  </header>
 
-<main>
+  <main>
 
-<h1>Homot: A Viewer for Homology Search Results</h1>
-<p>Homot is a tool for visualizing and exploring the results of homology searches. It accepts results in HMMER's .domtblout and BLAST's tabular formats. It can display results on a taxonomic tree, grouped by structure (the domains or other regions of interest in each homolog), or sorted by e-value.  To display search results, Homot needs an "annotations database" for the sequence set that was searched, which contains information about the regions of interest (typically Pfam domains) and taxonomic locations of the sequences in the set.  We have a few annotations databases available, and the source code distribution of Homot contains a program to annotate sequence sets.</p>
+    <H1>Homot: A Viewer for Homology Search Results</H1>
+    <p>Homot is a tool for visualizing and exploring the results of protein homology searches. It accepts results from
+      hmmsearch, phmmer, BLAST, and other tools that can format their results appropriately. It can display results
+      grouped by
+      structure (the
+      domains or other regions of interest in each homolog), sorted by E-value, or on a taxonomic tree. </p>
 
+    <figure>
+      <img src="structure.png" style="max-width: 75%; height: auto;" alt="Grouped Display of Search Results">
+      <figcaption>Search Results Grouped by Structure</figcaption>
+    </figure>
 
-<figure>
-<img src="taxonomy.png" style="max-width: 75%; height: auto;"alt="Taxonomic Display of Search Results">
-<figcaption>Taxonomic display of Search Results</figcaption>
-</figure>
+    <p>Homot's structure display groups homologs by the set of domains or other regions of interest that they contain,
+      allowing users to see the breadth of results from their search, zoom in on the results of most interest, and avoid
+      losing unusual results in a sea of close homologs. Homot displays each class of results graphically, showing where
+      the regions of interest lie in each homolog and where homology was found between the query object and the search
+      result. Users can also select an individual result to see more detail about it.</p>
 
-<p> Homot's taxonomic display allows users to see how their search results are distributed across the tree of life, making it easy to identify both where the bulk of results lie and where there are outliers.  Users can explore their results by re-rooting the tree at any node to see more detail, by removing nodes from the graph to allow more room for others, and by changing the number of levels of the taxonomy displayed.   Selecting a sub-tree also allows the results in that sub-tree to be viewed by structure and by E-value.</p>
-<figure>
-<img src="structure.png" style="max-width: 75%; height: auto;" alt="Grouped Display of Search Results">
-<figcaption>Search Results Grouped by Structure</figcaption>
-</figure>
+    <figure>
+      <img src="evalue.png" style="max-width: 75%; height: auto;" alt="Sorted Display of Search Results">
+      <figcaption>Search Results Sorted by E-value</figcaption>
+    </figure>
 
-<p>Homot's structure display groups homologs by the set of domains or other regions of interest that they contain, allowing users to see the breadth of results from their search, zoom in on the results of most interest, and avoid losing unusual results in a sea of close homologs.  Homot displays each class of results graphically, showing where the regions of interest lie in each homolog and where homology was found between the query object and the search result.  Users can also select an individual result to see more detail about it.</p>
+    <p>Sorting results by E-value mimics the default output of most tools in a graphical manner, showing the user where
+      regions of interest lie on each homolog found and where homology was found to the query object.</p>
 
-<figure>
-<img src="evalue.png" style="max-width: 75%; height: auto;"alt="Sorted Display of Search Results">
-<figcaption>Search Results Sorted by E-value</figcaption>
-</figure>
+    <figure>
+      <img src="taxonomy.png" style="max-width: 75%; height: auto;" alt="Taxonomic Display of Search Results">
+      <figcaption>Taxonomic display of Search Results</figcaption>
+    </figure>
 
-<p>Sorting results by E-value mimics the default output of most tools in a graphical manner, showing the user where regions of interest lie on each homolog found and where homology was found to the query object.</p>
+    <p> Homot's taxonomic display allows users to see how their search results are distributed across the tree of life,
+      making it easy to identify both where the bulk of results lie and where there are outliers. Users can explore
+      their results by re-rooting the tree at any node to see more detail, by removing nodes from the graph to allow
+      more room for others, and by changing the number of levels of the taxonomy displayed. Selecting a sub-tree also
+      allows the results in that sub-tree to be viewed by structure and by E-value.</p>
 
-<H2>Want to Try Homot?</H2>
-<ol>
-  <li>Download an installer for your OS from the list below and install Homot using the normal process for your system<./li>
-  <li>Download the <a href=/Users/npcarter/Desktop/homot_to_release/homot_example.tgz>example data</a> and unzip/untar it.</li>
-  <li>Start Homot.  Using the file folder icons on the screen that comes up, select homot_example/swissprot-26_03_annotated as the annotations database and example_data/example.domtblout as the results file.</li>
-  <li>Click "Load Data" and start exploring.</li>
-</ol>
-If that interests you enough to learn more about Homot, the <a href="/Users/npcarter/Desktop/homot_to_release/homot_userguide.pdf">userguide</a> has more information.
+    <H2>Want to Try Homot?</H2>
+    <p>
+    <ol>
+      <li>Download an installer for your OS from the list below and install Homot using the normal process for your
+        system.</li>
+      <li>Download the <a href=/Users/npcarter/Desktop/homot_to_release/homot_example.tgz>example data</a> and
+        unzip/untar it.</li>
+      <li>Start Homot. Using the file folder icons on the screen that comes up, select
+        homot_example/swissprot-26_03_annotated as the annotations database and example_data/example.domtblout as the
+        results file.</li>
+      <li>Click "Load Data" and start exploring.</li>
+    </ol>
+    </p>
 
-<!-- Three short sections, side by side. -->
-<section class="columns-container">
-  <div class="column side-left">
-    <h3>Get Homot</h3>
-    <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot-1.0.0+1-macos.dmg">MacOS</a>
-    <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot-1.0.0+1-windows-setup.exe">Windows</a>
-    <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot-1.0.0+1-linux.deb">Linux .deb</a>
-    <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot-1.0.0+1-1.x86_64.rpm">Linux RPM</a>
-    <a class="button" href="https://github.com/EddyRivasLab/homot">Source Code</a>
-  </div>
-  <div class="column center-main">
-    <h3>Pfam Domain Annotations <br> for UniProt Datasets</h3><h3>Source Datasets</h3>
-    <a class="button" href="https://dataverse.harvard.edu/api/access/datafile/14430740">UniProt SwissProt 26_03 annotated with Pfam-38.2 domains<br> (Annotations Database)</a>
-    <a class="button" href="https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_03/knowledgebase/uniprot_sprot-only2026_03.tar.gz">UniProt SwissProt 26_03 <br>(From UniProt)</a>
-    <a class="button" href="https://dataverse.harvard.edu/api/access/datafile/14451706">UniProt TrEMBL 26_03 annotated with Pfam-38.2 domains<br> (Annotations Database)</a>
-    <a class="button" href="https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_03/knowledgebase/knowledgebase2026_03.tar.gz">UniProtKB 26_03 <br>(From UniProt)</a>
-  </div>
-  <div class="column side-right">
-    <h3>Documentation</h3>
-    <p><a href="/Users/npcarter/Desktop/homot_to_release/homot_userguide.pdf">Userguide</a>.</p>
-    <p><a href ="/Users/npcarter/Desktop/homot_to_release/homot_example.tgz">Example Results File and Annotations Database</a></p>
-  </div>
+    <!-- Three short sections, side by side. -->
+    <div style="text-align: center;" class="row">
+      <h3 style="text-align: center;">Get Homot</h3>
+      <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot-1.0.0+1-macos.dmg">MacOS</a>
+      <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot-1.0.0+1-windows-setup.exe">Windows</a>
+      <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot-1.0.0+1-linux.deb">Linux .deb</a>
+      <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot-1.0.0+1-1.x86_64.rpm">Linux RPM</a>
+      <a class="button" href="https://github.com/EddyRivasLab/homot">Source Code</a>
+      <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot_userguide.pdf">Userguide</a>
+      <a class="button" href="/Users/npcarter/Desktop/homot_to_release/homot_example.tgz">Example Data</a>
+    </div>
 
-</section>
-<p>Annotations Datasets will download as a single file whose name is a number.  Extract that file with "tar -xvzf" to unpack the annotations database.</p>
-<p>UniProt does not provide FASTA versions of UniProt TrEMBL except for the most recent version of its databases, instead providing them in dat format.  HMMER's esl-reformat program can be used to convert dat files to FASTA format (Easel version 0.50 or greater).</p>
-</main>
+    <section class="columns-container">
+      <div class="column side-left">
+        <h3 style="text-align: center;">Pfam Domain Annotations for UniProt Datasets</h3>
+        <a class="button" href="https://dataverse.harvard.edu/api/access/datafile/14430740">UniProt SwissProt 26_03
+          annotated with Pfam-38.2 domains</a>
+        <a class="button" href="https://dataverse.harvard.edu/api/access/datafile/14451706">UniProt TrEMBL 26_03
+          annotated with Pfam-38.2 domains</a>
+      </div>
+      <div class="column side-right">
+        <h3 style="text-align: center;">Source Datasets</h3>
+        <a class="button"
+          href="https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_03/knowledgebase/uniprot_sprot-only2026_03.tar.gz">UniProt
+          SwissProt 26_03 <br>(From UniProt)</a>
+        <a class="button"
+          href="https://ftp.uniprot.org/pub/databases/uniprot/previous_releases/release-2026_03/knowledgebase/knowledgebase2026_03.tar.gz">UniProtKB26_03
+          <br>(From UniProt)</a>
+      </div>
+    </section>
+
+    <p>Annotations Datasets will download as a single file whose name is a number. Extract that file with "tar -xvzf" to
+      unpack the annotations database.</p>
+    <p>UniProt does not provide FASTA versions of UniProt TrEMBL except for the most recent version of its databases,
+      instead providing them in dat format. HMMER's esl-reformat program can be used to convert dat files to FASTA
+      format (Easel version 0.50 or greater).</p>
+  </main>
 </body>
 
 <style>
-.columns-container {
-  display: flex;
-  width: 100%; /* Ensures the container spans the full page width */
-  box-sizing: border-box;
-  align-items: flex-start;
-}
+  .columns-container {
+    display: flex;
+    width: 100%;
+    /* Ensures the container spans the full page width */
+    box-sizing: border-box;
+    align-items: flex-start;
+  }
 
-/* Base styles for all columns */
-.column {
-  box-sizing: border-box;
-  padding: 15px; /* Optional: adds space inside columns */
-}
+  /* Base styles for all columns */
+  .column {
+    box-sizing: border-box;
+    padding: 15px;
+    /* Optional: adds space inside columns */
+  }
 
-/* Explicit widths */
-.side-left {
-  width: 25%;
-  display: inline-grid;       /* Keeps the container tight around the buttons */
-  grid-auto-rows: 1fr;    /* Forces all columns to take up 1 equal fraction of space */
-  grid-auto-flow: row;    /* Rows up buttons horizontally. Change to 'row' for a vertical stack */
-  gap: 10px;                 /* Spacing between buttons */
-  width: fit-content;
-}
+  /* Explicit widths */
+  .side-left {
+    width: 50%;
+    display: inline-grid;
+    /* Keeps the container tight around the buttons */
+    grid-auto-rows: 1fr;
+    /* Forces all columns to take up 1 equal fraction of space */
+    grid-auto-flow: row;
+    /* Rows up buttons horizontally. Change to 'row' for a vertical stack */
+    gap: 10px;
+    /* Spacing between buttons */
+    width: fit-content;
+  }
 
-.center-main {
-  width: 50%;
-    display: inline-grid;       /* Keeps the container tight around the buttons */
-  grid-template-columns: repeat(2, 1fr);
-  grid-auto-flow: row;    /* Rows up buttons horizontally. Change to 'row' for a vertical stack */
-  gap: 10px;                 /* Spacing between buttons */
-  width: fit-content;
-}
 
-.side-right {
-  width: 25%;
-}
+  .side-right {
+    width: 50%;
+    display: inline-grid;
+    /* Keeps the container tight around the buttons */
+    grid-auto-rows: 1fr;
+    /* Forces all columns to take up 1 equal fraction of space */
+    grid-auto-flow: row;
+    /* Rows up buttons horizontally. Change to 'row' for a vertical stack */
+    gap: 10px;
+    /* Spacing between buttons */
+  }
 </style>
+
 </html>

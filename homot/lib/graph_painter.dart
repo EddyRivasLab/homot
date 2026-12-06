@@ -124,8 +124,12 @@ class GraphPainter extends CustomPainter {
     Offset center,
     Color textColor,
     Color bgColor,
-    bool moveInward, // move the label in as far as possible
-  ) {
+    bool moveInward, { // move the label in as far as possible
+    // If given, a soft outline of this color is drawn around the text so it
+    // stays readable on mid-tone fills, where neither black nor white text
+    // has much contrast.
+    Color? haloColor,
+  }) {
     // The easiest way to get the dimensions of some
     // text seems to be to try rendering them and then measure the result.
     TextPainter testPainter = TextPainter(
@@ -134,11 +138,21 @@ class GraphPainter extends CustomPainter {
     );
     testPainter.textScaler = TextScaler.linear(1 / graphData.scale);
 
+    // The canvas is scaled by graphData.scale, so divide the blur by it to
+    // keep the halo the same on-screen width at every zoom level.
+    final double haloBlur = 2 / graphData.scale;
     testPainter.text = TextSpan(
       text: text,
       style: textTheme.bodyMedium!.copyWith(
         color: textColor,
         backgroundColor: bgColor,
+        shadows: haloColor == null
+            ? null
+            : [
+                // Two stacked shadows give a denser outline than one.
+                Shadow(color: haloColor, blurRadius: haloBlur),
+                Shadow(color: haloColor, blurRadius: haloBlur),
+              ],
       ),
     );
     testPainter
@@ -266,9 +280,29 @@ class GraphPainter extends CustomPainter {
       patternBg = Color(0xffffffff);
     } else {
       (nodeColor, _, _, _, _) = graphColorList[(majorColor) * shadesPerColor];
-      (fillColor, fillTextColor, patternType, patternBg, patternFg) =
+      (fillColor, _, patternType, patternBg, patternFg) =
           graphColorList[(majorColor) * shadesPerColor + minorColor];
+      // Most fills are translucent, so the color the user sees depends on the
+      // theme's surface.  Blend the fill over the surface, then pick whichever
+      // of black or white contrasts more with the result.  Black and white have
+      // equal WCAG contrast at a relative luminance of ~0.179.  (Not
+      // ThemeData.estimateBrightnessForColor: its threshold favors white and
+      // gives poor contrast on mid-tone fills such as the solid teal.)
+      final effectiveFill = Color.alphaBlend(
+        fillColor,
+        Theme.of(context).colorScheme.surface,
+      );
+      fillTextColor =
+          effectiveFill.computeLuminance() > 0.179
+              ? Colors.black
+              : Colors.white;
     }
+    // Outline for fill-mode labels: the opposite of the text color, partly
+    // transparent so it softens the edge rather than boxing the text.
+    final Color fillHaloColor = (fillTextColor == Colors.black
+            ? Colors.white
+            : Colors.black)
+        .withValues(alpha: 0.6);
     // keep the node from going beyond the max radius of the graph
     var myRadius = min(
       startRadius + ((node.ranknum - startLevel) * radPerLevel),
@@ -497,6 +531,10 @@ class GraphPainter extends CustomPainter {
               : Theme.of(context).colorScheme.onSurface,
           Color(0x00000000), // transparent background for text
           false,
+          // Line and outline modes draw text on the plain background
+          haloColor: hSettings.drawType == GraphDrawType.fill
+              ? fillHaloColor
+              : null,
         );
       }
       if (!textFit && node.ranknum != startLevel) {
@@ -588,6 +626,7 @@ class GraphPainter extends CustomPainter {
             fillTextColor,
             Color(0x00000000), // transparent background for text
             true,
+            haloColor: fillHaloColor,
           );
         }
         // now, add the region for the node to each level in the wedge outside the
