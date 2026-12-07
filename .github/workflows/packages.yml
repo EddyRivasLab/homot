@@ -1,0 +1,56 @@
+# Builds installers for the Homot app (crates/homot-app) on all
+# three desktop platforms.  Run manually from the Actions tab.
+name: homot packages
+
+on:
+  workflow_dispatch:
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14        # Apple silicon
+            formats: app,dmg
+          - os: ubuntu-22.04
+            formats: deb,appimage
+          - os: windows-2022
+            formats: nsis
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # gtk3: rfd file dialogs; xkbcommon/wayland/x11: winit
+          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libssl-dev
+
+      - name: Tests (no GPU or data needed)
+        run: |
+          cargo test --release -p homot-core
+          cargo test --release -p homot settings::
+
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked
+
+      - name: Package
+        working-directory: crates/homot-app
+        run: cargo packager --release --formats ${{ matrix.formats }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: homot-${{ matrix.os }}
+          path: |
+            target/packages/*.dmg
+            target/packages/*.deb
+            target/packages/*.AppImage
+            target/packages/*-setup.exe
+          if-no-files-found: error

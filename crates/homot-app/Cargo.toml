@@ -1,0 +1,54 @@
+[package]
+name = "homot"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "A graphical viewer for homology search results"
+authors = ["Eddy Lab, Harvard University"]
+license = "BSD-3-Clause"
+
+[dependencies]
+homot-core = { path = "../homot-core" }
+eframe = { version = "0.38", features = ["persistence"] }
+egui = "0.38"
+rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
+fontdb = "0.24"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# native menu bar; winit's default macOS menu quits without asking the app
+muda = "0.22"
+winit = "0.30"
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
+egui_kittest = { version = "0.38", features = ["wgpu", "snapshot", "eframe"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# `cargo packager --release` (run from this directory) builds installers into
+# target/packages: .app/.dmg on macOS, .deb/.AppImage on Linux, NSIS .exe on Windows.
+[package.metadata.packager]
+product-name = "Homot"
+identifier = "com.example.homot"
+publisher = "Harvard University"
+copyright = "Copyright © 2026 President and Fellows of Harvard College"
+category = "Education"
+before-packaging-command = "cargo build --release -p homot"
+out-dir = "../../target/packages"
+binaries-dir = "../../target/release"
+binaries = [{ path = "homot", main = true }]
+icons = [
+  "../../homot/assets/icon_32x32.png",
+  "../../homot/assets/icon_128x128.png",
+  "../../homot/assets/icon_256x256.png",
+  "../../homot/assets/icon_512x512.png",
+]
+license-file = "../../LICENSE"
+
+[package.metadata.packager.macos]
+minimum-system-version = "11.0"
+# "-" = ad-hoc signature: runs on this Mac, but Gatekeeper blocks it elsewhere.
+# For distribution, set this to a "Developer ID Application" identity and add
+# notarization credentials (APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID env vars).
+signing-identity = "-"
