@@ -297,12 +297,6 @@ class GraphPainter extends CustomPainter {
               ? Colors.black
               : Colors.white;
     }
-    // Outline for fill-mode labels: the opposite of the text color, partly
-    // transparent so it softens the edge rather than boxing the text.
-    final Color fillHaloColor = (fillTextColor == Colors.black
-            ? Colors.white
-            : Colors.black)
-        .withValues(alpha: 0.6);
     // keep the node from going beyond the max radius of the graph
     var myRadius = min(
       startRadius + ((node.ranknum - startLevel) * radPerLevel),
@@ -531,10 +525,6 @@ class GraphPainter extends CustomPainter {
               : Theme.of(context).colorScheme.onSurface,
           Color(0x00000000), // transparent background for text
           false,
-          // Line and outline modes draw text on the plain background
-          haloColor: hSettings.drawType == GraphDrawType.fill
-              ? fillHaloColor
-              : null,
         );
       }
       if (!textFit && node.ranknum != startLevel) {
@@ -626,7 +616,6 @@ class GraphPainter extends CustomPainter {
             fillTextColor,
             Color(0x00000000), // transparent background for text
             true,
-            haloColor: fillHaloColor,
           );
         }
         // now, add the region for the node to each level in the wedge outside the

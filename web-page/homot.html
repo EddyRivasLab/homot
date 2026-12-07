@@ -83,10 +83,14 @@
     <section class="columns-container">
       <div class="column side-left">
         <h3 style="text-align: center;">Pfam Domain Annotations for UniProt Datasets</h3>
-        <a class="button" href="https://dataverse.harvard.edu/api/access/datafile/14430740">UniProt SwissProt 26_03
+        <a class="button" href="https://dataverse.harvard.edu/api/access/datafile/14525783">UniProt SwissProt 26_03
           annotated with Pfam-38.2 domains</a>
         <a class="button" href="https://dataverse.harvard.edu/api/access/datafile/14451706">UniProt TrEMBL 26_03
           annotated with Pfam-38.2 domains</a>
+        <a class="button" href="https://dataverse.harvard.edu/api/access/datafile/14525784">UniProt SwissProt 26_04
+          annotated with Pfam-39.0 domains</a>
+        <a class="button" href="https://dataverse.harvard.edu/api/access/datafile/14451706">UniProt TrEMBL 26_04
+          annotated with Pfam-39.0 domains</a>
       </div>
       <div class="column side-right">
         <h3 style="text-align: center;">Source Datasets</h3>
@@ -99,8 +103,8 @@
       </div>
     </section>
 
-    <p>Annotations Datasets will download as a single file whose name is a number. Extract that file with "tar -xvzf" to
-      unpack the annotations database.</p>
+    <p>Each annotations dataset downloads as a single .tgz file. Extract it with "tar -xvzf" to unpack the annotations database. If you prefer to download annotations datasets from the command line, use
+     "wget --content-disposition &lt;link&gt;". If you omit the "--content-disposition" option, wget will save the file with a name that is just an integer, but the file is correct and can be extracted with "tar -xvzf".</p>
     <p>UniProt does not provide FASTA versions of UniProt TrEMBL except for the most recent version of its databases,
       instead providing them in dat format. HMMER's esl-reformat program can be used to convert dat files to FASTA
       format (Easel version 0.50 or greater).</p>
